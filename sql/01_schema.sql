@@ -1,9 +1,10 @@
 -- Schema for the quantrag database (Wikipedia articles, chunks, links, and eval questions).
---
--- articles & chunks: store fetched pages and 384-dim bge-small-en-v1.5 vectors (cascade on delete).
--- article_links: stores links between articles in our corpus for filtered search tests.
--- questions: hand-written eval questions. Uses RESTRICT on correct_article_id so deleting
--- an article doesn't wipe our ground truth, and SET NULL if an optional rival gets deleted.
+
+-- For questions, I used UNIQUE on question_text so we don't accidentally insert duplicate test
+-- questions, and NULL on rival_article_id for questions without a rival. For the foreign keys,
+-- I put ON DELETE RESTRICT on correct_article_id (since it's NOT NULL and we don't want deleting
+-- an article to silently wipe hand-written ground truth) and ON DELETE SET NULL on
+-- rival_article_id so the question still survives if only the rival article gets removed.
 
 -- One row per Wikipedia article (the "parent").
 CREATE TABLE articles (
