@@ -213,7 +213,7 @@ there is no second system to keep in sync.
 ## Team
 
 Rebeka Caka
-
+Ernisa Hasanaj
 ## Licence
 
 Code: MIT, see [LICENSE](LICENSE). Article text in `data_quant/` comes from English Wikipedia
