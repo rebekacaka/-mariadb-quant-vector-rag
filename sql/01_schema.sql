@@ -1,16 +1,48 @@
+-- Schema for the quantrag database (Wikipedia articles, chunks, links, and eval questions).
+--
+-- articles & chunks: store fetched pages and 384-dim bge-small-en-v1.5 vectors (cascade on delete).
+-- article_links: stores links between articles in our corpus for filtered search tests.
+-- questions: hand-written eval questions. Uses RESTRICT on correct_article_id so deleting
+-- an article doesn't wipe our ground truth, and SET NULL if an optional rival gets deleted.
+
 -- One row per Wikipedia article (the "parent").
 CREATE TABLE articles (
   article_id  INT PRIMARY KEY AUTO_INCREMENT,
-  title       VARCHAR(255) NOT NULL,
-  category    VARCHAR(64),
+  title       VARCHAR(255) NOT NULL UNIQUE,   -- no duplicates if we re-run ingest
+  category    VARCHAR(64)  NOT NULL,
   url         VARCHAR(512) NOT NULL
 );
 
--- Many rows per article (the "children"): a short passage plus its embedding.
 CREATE TABLE chunks (
   chunk_id    INT PRIMARY KEY AUTO_INCREMENT,
   article_id  INT NOT NULL,
+  section     VARCHAR(255) NOT NULL,
+  word_count  INT NOT NULL,
   chunk_text  TEXT NOT NULL,
-  embedding   VECTOR(384) NOT NULL,
-  FOREIGN KEY (article_id) REFERENCES articles(article_id) ON DELETE CASCADE
+  chunk_index INT NOT NULL,                   -- position of the passage in its article
+  embedding   VECTOR(384) NOT NULL,           -- bge-small-en-v1.5 output size
+  UNIQUE KEY (article_id, chunk_index),       -- one passage per position per article
+  FULLTEXT KEY (chunk_text),                  -- keyword search for the hybrid experiment
+  FOREIGN KEY (article_id) REFERENCES articles(article_id) ON DELETE CASCADE, -- clean up chunks when article is deleted
+  VECTOR INDEX (embedding) M=6 DISTANCE=COSINE -- cosine compares vector direction
+);
+
+-- One row per link between two articles in our corpus.
+CREATE TABLE article_links (
+  from_article_id INT NOT NULL,
+  to_article_id   INT NOT NULL,
+  PRIMARY KEY (from_article_id, to_article_id), -- composite key stops duplicate edges
+  FOREIGN KEY (from_article_id) REFERENCES articles(article_id) ON DELETE CASCADE,
+  FOREIGN KEY (to_article_id)   REFERENCES articles(article_id) ON DELETE CASCADE -- drop link if either article is deleted
+);
+
+-- Hand-written ground truth.
+CREATE TABLE questions (
+  question_id        INT PRIMARY KEY AUTO_INCREMENT,
+  question_text      VARCHAR(500) NOT NULL UNIQUE, -- don't store the same question twice
+  category           VARCHAR(32)  NOT NULL,
+  correct_article_id INT NOT NULL,
+  rival_article_id   INT NULL,                     -- some questions have no rival
+  FOREIGN KEY (correct_article_id) REFERENCES articles(article_id) ON DELETE RESTRICT, -- block delete so hand-written questions aren't wiped
+  FOREIGN KEY (rival_article_id)   REFERENCES articles(article_id) ON DELETE SET NULL  -- keep the question if only the rival gets removed
 );
