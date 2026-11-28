@@ -65,7 +65,11 @@ def sectioned_paragraphs(text):
     for block in text.split("\n\n"):
         lines = block.strip().split("\n")
         while lines and lines[0].startswith("=="):
-            heading = lines[0].strip("= ")
+            title = lines[0].strip("= ")
+            if len(title) > 255:          #a paragraph wrapped in heading marks fixed this line to not miss any articles from uploading
+                lines[0] = title          #keep it as body text
+                break
+            heading = title
             lines = lines[1:]
         body = "\n".join(lines).strip()
         if body != "":
