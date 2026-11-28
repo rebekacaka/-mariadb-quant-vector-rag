@@ -50,6 +50,93 @@ python -m quantrag.ingest         # downloads the model on first run
 
 To start again from an empty database, run `docker compose down -v` (this deletes the stored data).
 
+## Learn vector search in MariaDB
+
+Run these after [Setup](#setup). They need only the database, no Python. Open the SQL client:
+
+```bash
+docker compose exec db sh -c 'mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" --default-character-set=utf8mb4 quantrag'
+```
+
+Three ideas first:
+
+- An **embedding** is a list of numbers that a model computes from a text. Texts with similar meaning
+  tend to get nearby lists. Here each passage has 384 numbers.
+- **Cosine distance** compares the direction of two lists. Smaller means closer, and 0 means the same
+  direction.
+- A **vector index** finds close vectors without comparing every row. Its answer is approximate, so
+  it can miss some true neighbours.
+
+### 1. Look at a stored vector
+
+```sql
+SELECT chunk_id, LEFT(VEC_ToText(embedding), 60) AS first_numbers
+FROM chunks ORDER BY chunk_id LIMIT 1;
+```
+
+### 2. Find the nearest passages
+
+We use the vector of a stored passage (the introduction of *Implied volatility*) as the question:
+
+```sql
+SET @q = (SELECT c.embedding FROM chunks c
+          JOIN articles a ON a.article_id = c.article_id
+          WHERE a.title = 'Implied volatility' AND c.chunk_index = 0);
+
+SELECT a.title, n.section, ROUND(n.distance, 3) AS distance
+FROM (SELECT article_id, section, VEC_DISTANCE_COSINE(embedding, @q) AS distance
+      FROM chunks ORDER BY distance LIMIT 5) AS n
+JOIN articles a ON a.article_id = n.article_id
+ORDER BY n.distance;
+```
+
+| title | section | distance |
+|---|---|---|
+| Implied volatility | Introduction | 0.000 |
+| Implied volatility | Definition | 0.137 |
+| Implied volatility | As a measure of relative value | 0.142 |
+| Volatility smile | Implied volatility and historical volatility | 0.144 |
+| Implied volatility | As a price | 0.147 |
+
+The first row is the passage we started from, so its distance is 0.
+
+### 3. Check that the index is used
+
+`EXPLAIN` shows the query plan without running the search.
+
+```sql
+EXPLAIN SELECT chunk_id, VEC_DISTANCE_COSINE(embedding, @q) AS distance
+FROM chunks ORDER BY distance LIMIT 5;
+```
+
+In the `key` column you should see `embedding`, the vector index.
+
+### 4. The join that skips the index
+
+This looks like the natural way to show titles:
+
+```sql
+EXPLAIN SELECT a.title, VEC_DISTANCE_COSINE(c.embedding, @q) AS distance
+FROM chunks c JOIN articles a ON a.article_id = c.article_id
+ORDER BY distance LIMIT 5;
+```
+
+In our run `embedding` does not appear in the plan: MariaDB starts from `articles` and sorts the
+results afterwards. The query in step 2 avoids this by taking the nearest chunks first.
+
+### 5. Combine meaning with an ordinary filter
+
+Search only the articles in the `risk` theme:
+
+```sql
+SELECT a.title, c.section, ROUND(VEC_DISTANCE_COSINE(c.embedding, @q), 3) AS distance
+FROM chunks c JOIN articles a ON a.article_id = c.article_id
+WHERE a.category = 'risk'
+ORDER BY distance LIMIT 5;
+```
+
+Put `EXPLAIN` in front of it: in our run this plan does not use the vector index either.
+
 ## How it works
 
 ```mermaid
