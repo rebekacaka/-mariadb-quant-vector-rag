@@ -15,5 +15,17 @@ def load_titles(path):
             titles.append(line)
     return titles
 
-
+def load_categories(path):
+    categories = {}
+    category = None
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if line == "":
+                continue
+            if line.startswith("#"):          # theme line, e.g. "# risk (27)"
+                category = line.lstrip("# ").split("(")[0].strip()
+            else:
+                categories[line] = category
+    return categories
 
