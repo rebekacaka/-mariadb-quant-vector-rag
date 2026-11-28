@@ -6,7 +6,7 @@
 -- an article to silently wipe hand-written ground truth) and ON DELETE SET NULL on
 -- rival_article_id so the question still survives if only the rival article gets removed.
 
--- One row per Wikipedia article (the "parent").
+
 CREATE TABLE articles (
   article_id  INT PRIMARY KEY AUTO_INCREMENT,
   title       VARCHAR(255) NOT NULL UNIQUE,   -- no duplicates if we re-run ingest
@@ -28,7 +28,7 @@ CREATE TABLE chunks (
   VECTOR INDEX (embedding) M=6 DISTANCE=COSINE -- cosine compares vector direction
 );
 
--- One row per link between two articles in our corpus.
+
 CREATE TABLE article_links (
   from_article_id INT NOT NULL,
   to_article_id   INT NOT NULL,
@@ -37,7 +37,7 @@ CREATE TABLE article_links (
   FOREIGN KEY (to_article_id)   REFERENCES articles(article_id) ON DELETE CASCADE -- drop link if either article is deleted
 );
 
--- Hand-written ground truth.
+
 CREATE TABLE questions (
   question_id        INT PRIMARY KEY AUTO_INCREMENT,
   question_text      VARCHAR(500) NOT NULL UNIQUE, -- don't store the same question twice
