@@ -1,4 +1,4 @@
-.PHONY: setup db schema ingest search clean
+.PHONY: setup db schema ingest search test clean
 
 VENV = .venv
 PY = $(VENV)/bin/python
@@ -28,3 +28,7 @@ search: $(VENV)
 
 clean:
 	docker compose down -v
+
+test: $(VENV)
+	$(PY) -m pip install -r requirements-dev.txt
+	$(PY) -m pytest tests -v
