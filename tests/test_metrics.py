@@ -1,0 +1,28 @@
+from quantrag.metrics import first_position, verdict
+
+
+# make sure positions are 1-based and stop at the first occurrence
+def test_first_position_starts_at_one():
+    assert first_position([7, 8, 7], 7) == 1
+
+
+def test_first_position_missing_article():
+    assert first_position([7, 8], 99) is None
+
+
+# rival at rank 1 beats correct at rank 2 inside top 5 -> confused
+def test_rival_ahead_is_confused():
+    assert verdict(correct_pos=2, rival_pos=1) == "confused"
+
+
+def test_correct_ahead_is_found():
+    assert verdict(correct_pos=1, rival_pos=3) == "found"
+
+
+# rank 6 is past the default k=5 window so it counts as missed
+def test_outside_top_five_is_missed():
+    assert verdict(correct_pos=6, rival_pos=None) == "missed"
+
+
+def test_rival_outside_top_five_is_missed():
+    assert verdict(correct_pos=None, rival_pos=9) == "missed"
