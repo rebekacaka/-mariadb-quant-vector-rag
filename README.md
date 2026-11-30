@@ -11,6 +11,13 @@ the project sets out to measure where this kind of search gets confused, and whi
 Developed against **MariaDB 11.8.9** (Docker image `mariadb:11.8`), Python 3.12, embedding model
 `BAAI/bge-small-en-v1.5` (384 dimensions).
 
+## Headline results (provisional)
+
+Which finance concepts does vector search confuse, and does a fix repair more than it breaks?
+On 60 questions, adding keyword search to vector search **fixed 5 questions and broke 3**: no clear
+overall gain. Details in [What we found](#what-we-found). The question sources and article labels are
+still being checked.
+
 ## Ask one question
 
 ```bash
@@ -34,21 +41,22 @@ This is a single query, so it is an example, not a measurement.
 
 ## Setup
 
-Requirements: Linux, Docker with Compose, Python 3.12. Other platforms are untested.
+Requirements: Linux, Docker with Compose, Python 3.12 with `venv`, and `make`. Other platforms are
+untested, and a fresh clone has not been tested yet.
 
 ```bash
 git clone https://github.com/rebekacaka/-mariadb-quant-vector-rag.git quantrag
 cd quantrag
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env              # then choose your own password
-docker compose up -d --wait
-docker compose exec -T db sh -c 'mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" quantrag' < sql/01_schema.sql
-python -m quantrag.ingest         # downloads the model on first run
+make setup
+make search Q="what is value at risk"
 ```
 
-To start again from an empty database, run `docker compose down -v` (this deletes the stored data).
+`make setup` creates the virtual environment, creates `.env` from `.env.example` if it is missing,
+starts MariaDB, loads the schema and ingests the articles. The first run downloads the Python
+packages and the embedding model. Running it again skips articles that are already loaded. To choose
+your own database password, copy `.env.example` to `.env` and edit it before the first run.
+
+`make clean` removes the database **and its stored data**.
 
 ## Learn vector search in MariaDB
 
@@ -161,20 +169,57 @@ erDiagram
   articles ||--o{ questions : "is the answer to"
 ```
 
-Full definition: [sql/01_schema.sql](sql/01_schema.sql). `article_links` and `questions` are
-defined but not loaded yet.
+Full definition: [sql/01_schema.sql](sql/01_schema.sql). `article_links` is defined but not loaded
+yet. `questions` is loaded from a CSV file that will be published once every source is listed.
 
 Splitting articles and chunks into two tables avoids repeating article metadata (title, category,
 URL) across 5,103 chunk rows and keeps article-level deduplication (UNIQUE on title) clean. chunks
 uses ON DELETE CASCADE because passages have no meaning without their parent article, whereas
 questions uses ON DELETE RESTRICT so deleting or re-ingesting an article never accidentally wipes
-hand-written evaluation ground truth.
+evaluation ground truth.
 
-## What we found so far
+## What we found
 
-### 1. A plain join skips the vector index
+All numbers are from MariaDB 11.8.9 in Docker on one laptop (Intel i5-1145G7), 5,103 chunks,
+vector index `M=6`, `mhnsw_ef_search=20`.
 
-Checked with `EXPLAIN` on MariaDB 11.8.9 with 5,103 chunks:
+### 1. Which questions get confused, and does hybrid search help?
+
+Each question has a correct article and often a **rival** article that is easy to mix up with it.
+A question is **found** if the correct article is in the top 5 passages and ahead of the rival,
+**confused** if the rival is in the top 5 and ahead, and **missed** otherwise. Hybrid search merges
+vector and `FULLTEXT` rankings with reciprocal rank fusion (50 candidates each, constant 60).
+
+| Category (12 each) | Found, vector | Found, hybrid | Fixed | Broke |
+|---|---|---|---|---|
+| polysemy | 10 | 12 | 2 | 0 |
+| definition | 8 | 9 | 1 | 0 |
+| direction | 7 | 7 | 2 | 2 |
+| near synonym | 7 | 7 | 0 | 0 |
+| acronym | 7 | 6 | 0 | 1 |
+| **All 60** | **39** | **41** | **5** | **3** |
+
+Over all questions, confused went from 12 to 11 and missed from 9 to 8. With 5 fixed against 3
+broken, a two-sided sign test gives p of about 0.73, so this could easily be chance. This is one
+run. Raw verdicts: [results/atlas.csv](results/atlas.csv).
+
+### 2. The index compared with an exact search
+
+Top 10 passages for the 60 questions. The exact search uses `IGNORE INDEX (embedding)`. Times are
+medians of the database query only, after a warm-up pass, without embedding the question.
+
+| | Run A | Run B |
+|---|---|---|
+| Recall@10 of the index against the exact result | 0.905 | 0.905 |
+| Index search, median | 0.83 ms | 0.64 ms |
+| Exact search, median | 7.11 ms | 6.52 ms |
+| Correct article in top 1 / top 5 (index) | 0.500 / 0.767 | 0.500 / 0.767 |
+
+The index was about 9 to 10 times faster and returned about 90% of the exact top 10.
+
+### 3. Two query traps
+
+**A plain join skips the vector index** (checked with `EXPLAIN`; query plans only):
 
 | Query shape | Vector index used |
 |---|---|
@@ -182,10 +227,13 @@ Checked with `EXPLAIN` on MariaDB 11.8.9 with 5,103 chunks:
 | `chunks JOIN articles`, then `ORDER BY ... LIMIT 5` | no |
 | nearest chunks in a subquery, then join | yes |
 
-The search therefore selects the nearest chunks first and joins afterwards. These are query
-plans only; the speed difference is not measured yet.
+**Converting the query vector inside `ORDER BY` made the exact search about 100 times slower.**
+With `VEC_FromText(?)` in the statement, the exact search took a median of 691.6 ms; passing an
+already converted binary vector took 6.9 ms, with the same results (10 questions, one pass). We
+suspect the text is converted again for every row, but have not proven it. The evaluation therefore
+converts each question once.
 
-### 2. Data quality problems in the source text
+### 4. Data quality problems in the source text
 
 | Problem | Measured |
 |---|---|
@@ -195,9 +243,19 @@ plans only; the speed difference is not measured yet.
 
 The effect of the first two on search quality is not measured yet.
 
+## Method
+
+1. Fetch 204 articles through the MediaWiki API ([scripts/build_corpus.py](scripts/build_corpus.py));
+   the text is committed, so results do not change when Wikipedia does.
+2. Clean formula residue, split by section into chunks of about 200 words, and embed them
+   ([quantrag/ingest.py](quantrag/ingest.py)).
+3. Questions are embedded with the search instruction suggested for the BGE model.
+4. `python -m quantrag.evaluate <name>` measures recall, hit rates and time.
+   `python -m quantrag.atlas` produces the verdicts. Both need the question file.
+
 ## Why MariaDB
 
-Because the vectors and article data are in one database, I can run vector similarity search and
+Because the vectors and article data are in one database, we can run vector similarity search and
 join article metadata in one SQL statement. Each article and its chunks are saved in one
 transaction, so a crash or error mid-load never leaves a half-ingested article behind. Deleting an
 article also removes its chunks and vector index entries automatically via `ON DELETE CASCADE`, so
@@ -205,15 +263,20 @@ there is no second system to keep in sync.
 
 ## Limitations
 
-- No recall or latency measurements yet.
+- 60 questions, 12 per category: one question moves a category score by 0.083.
+- Question sources and article labels are not fully checked, and the question file is not yet
+  published, so the evaluation cannot yet be reproduced from a clone.
+- Some questions contain the title of the correct article, which makes them easier.
+- One corpus, one machine, one embedding model, default index settings.
 - Cosine distance only says which passages are closest, not whether they answer the question.
 - Chunks over 512 tokens are only partly embedded.
 - Setup has been run on one Linux machine.
 
 ## Team
 
-Rebeka Caka
-Ernisa Hasanaj
+- Rebeka Caka
+- Ernisa Hasanaj
+
 ## Licence
 
 Code: MIT, see [LICENSE](LICENSE). Article text in `data_quant/` comes from English Wikipedia
