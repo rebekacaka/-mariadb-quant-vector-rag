@@ -3,7 +3,7 @@
 -- For questions, I used UNIQUE on question_text so we don't accidentally insert duplicate test
 -- questions, and NULL on rival_article_id for questions without a rival. For the foreign keys,
 -- I put ON DELETE RESTRICT on correct_article_id (since it's NOT NULL and we don't want deleting
--- an article to silently wipe evaluation ground truth.) and ON DELETE SET NULL on
+-- an article to silently wipe evaluation ground truth) and ON DELETE SET NULL on
 -- rival_article_id so the question still survives if only the rival article gets removed.
 
 
