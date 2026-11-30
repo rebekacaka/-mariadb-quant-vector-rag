@@ -7,14 +7,14 @@
 -- rival_article_id so the question still survives if only the rival article gets removed.
 
 
-CREATE TABLE articles (
+CREATE TABLE IF NOT EXISTS articles (
   article_id  INT PRIMARY KEY AUTO_INCREMENT,
   title       VARCHAR(255) NOT NULL UNIQUE,   -- no duplicates if we re-run ingest
   category    VARCHAR(64)  NOT NULL,
   url         VARCHAR(512) NOT NULL
 );
 
-CREATE TABLE chunks (
+CREATE TABLE IF NOT EXISTS chunks (
   chunk_id    INT PRIMARY KEY AUTO_INCREMENT,
   article_id  INT NOT NULL,
   section     VARCHAR(255) NOT NULL,
@@ -29,7 +29,7 @@ CREATE TABLE chunks (
 );
 
 
-CREATE TABLE article_links (
+CREATE TABLE IF NOT EXISTS article_links (
   from_article_id INT NOT NULL,
   to_article_id   INT NOT NULL,
   PRIMARY KEY (from_article_id, to_article_id), -- composite key stops duplicate edges
@@ -38,7 +38,7 @@ CREATE TABLE article_links (
 );
 
 
-CREATE TABLE questions (
+CREATE TABLE IF NOT EXISTS questions (
   question_id        INT PRIMARY KEY AUTO_INCREMENT,
   question_text      VARCHAR(500) NOT NULL UNIQUE, -- don't store the same question twice
   category           VARCHAR(32)  NOT NULL,
