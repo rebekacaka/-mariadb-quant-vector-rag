@@ -45,3 +45,6 @@ CLAUDE.md
 
 # Design documents and course material: local only, never committed
 docs/
+
+# Output of `make reproduce`: compared with the committed results, not committed itself
+results/*repro*.csv

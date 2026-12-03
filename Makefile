@@ -1,10 +1,16 @@
-.PHONY: setup db schema ingest search test clean
+.PHONY: setup db schema ingest questions search eval atlas sweep reproduce test clean
 
 VENV = .venv
 PY = $(VENV)/bin/python
 SQL = docker compose exec -T db sh -c 'mariadb -uroot -p"$$MARIADB_ROOT_PASSWORD" "$$MARIADB_DATABASE"'
 
-setup: $(VENV) ingest
+# Run name for experiments: `make eval NAME=run5` writes results/run5.csv,
+# `make atlas NAME=run2` writes results/atlas_run2.csv. Empty means the default file.
+NAME ?=
+# Run name used by `make reproduce`, so it never overwrites the committed results.
+REPRO ?= repro
+
+setup: $(VENV) ingest questions
 
 $(VENV): requirements.txt
 	python3 -m venv $(VENV)
@@ -23,8 +29,31 @@ schema: db
 ingest: schema $(VENV)
 	$(PY) -m quantrag.ingest
 
+# Load data_quant/questions.csv into the questions table (needs the articles loaded first).
+questions: db $(VENV)
+	$(PY) -m quantrag.load_questions
+
 search: $(VENV)
-	$(PY) -m quantrag.search "$(Q)"
+	$(PY) -m quantrag.search "$(Q)" $(ARGS)
+
+# Recall, hit@1, hit@5 and latency against an exact scan: results/$(NAME).csv
+eval: db $(VENV)
+	@test -n "$(NAME)" || { echo 'usage: make eval NAME=<run name>, e.g. make eval NAME=run5'; exit 2; }
+	$(PY) -m quantrag.evaluate $(NAME)
+
+# Found / confused / missed per question, vector vs hybrid: results/atlas[_$(NAME)].csv
+atlas: db $(VENV)
+	$(PY) -m quantrag.atlas $(NAME)
+
+# Recall and latency across mhnsw_ef_search values, 5 runs: results/sweep[_$(NAME)].csv
+sweep: db $(VENV)
+	$(PY) -m quantrag.sweep $(NAME)
+
+# Regenerate every core result into *_$(REPRO) files next to the committed ones.
+reproduce: questions
+	$(PY) -m quantrag.evaluate $(REPRO)
+	$(PY) -m quantrag.atlas $(REPRO)
+	$(PY) -m quantrag.sweep $(REPRO)
 
 clean:
 	docker compose down -v
