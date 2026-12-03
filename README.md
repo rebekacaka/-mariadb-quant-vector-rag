@@ -129,6 +129,7 @@ Each experiment also has its own target:
 | `make diversity` | `results/diversity.csv` | plain top 5 vs one passage per article: hit@5, verdicts, fixed/broke, 2 runs |
 | `make charts` | `img/*.png` | redraws the four charts below from the committed `results/*.csv` |
 | `make traps` | `results/traps.csv` | which ways of writing the search lose the index, and the cost of a vector passed as text, 2 runs |
+| `make restart-effect` | `results/restart_effect.csv` | recall in consecutive passes after a server restart, plain, after a wide warm-up and with the smallest cache, 2 runs (restarts the container) |
 | `make native-cost` | `results/native_cost.csv` | insert time with and without the vector index, index size, embedding vs search time, 2 runs |
 
 Without `NAME`, the experiment targets write the files without a suffix. A run name may
@@ -551,6 +552,28 @@ Raw data: [results/builds.csv](results/builds.csv).
   `mhnsw_ef_search` buys stability as well as recall.
 - Whether the correct *article* is found (hit@5) moves much less than recall: most missed neighbours
   are other passages of articles already in the top 5.
+
+**The same build also answers differently depending on what is in the server's cache.** MariaDB
+keeps the HNSW graph in an in-memory cache of at most `mhnsw_max_cache_size` bytes (16 MiB by
+default). Right after a restart, the first pass over the 60 questions found fewer true neighbours
+than the passes after it. Experiment E-7 ([quantrag/restart_effect.py](quantrag/restart_effect.py),
+`make restart-effect`) starts each condition from `docker compose restart db` and runs 4 passes at
+`mhnsw_ef_search` 10. We wrote down beforehand what a cache effect would look like: a lower first
+pass, no drop after a wide warm-up, and lower recall throughout with a small cache.
+
+| Condition, after a restart | pass 1 | pass 2 | pass 3 | pass 4 |
+|---|---|---|---|---|
+| plain | 0.815 / 0.815 | 0.857 / 0.857 | 0.857 / 0.857 | 0.857 / 0.857 |
+| one pass at ef 160 first | 0.858 / 0.857 | 0.858 / 0.857 | 0.858 / 0.857 | 0.858 / 0.857 |
+| `mhnsw_max_cache_size` at its minimum (1 MiB) | 0.780 / 0.790 | 0.792 / 0.788 | 0.785 / 0.792 | 0.793 / 0.790 |
+
+recall@10 against the exact top 10, run 1 / run 2. Raw data:
+[results/restart_effect.csv](results/restart_effect.csv). All three predictions held in both runs,
+so the evidence supports the cache as the cause of the restart effect. How the cache changes the
+search is a question for the server source, which we have not read. In practice: after a restart,
+run a wide warm-up query pass before measuring or serving, and keep `mhnsw_max_cache_size` above
+the size of the index (section [Where MariaDB is the worse home](#where-mariadb-is-the-worse-home)
+measures 13.6 MB for ours).
 
 ### 5. Query traps
 
