@@ -11,12 +11,19 @@ the project sets out to measure where this kind of search gets confused, and whi
 Developed against **MariaDB 11.8.9** (Docker image `mariadb:11.8`), Python 3.12, embedding model
 `BAAI/bge-small-en-v1.5` (384 dimensions).
 
-## Headline results (provisional)
+## Headline results
 
-Which finance concepts does vector search confuse, and does a fix repair more than it breaks?
-On 60 questions, adding keyword search to vector search **fixed 5 questions and broke 3**: no clear
-overall gain. Details in [What we found](#what-we-found). The question sources and article labels are
-still being checked.
+- **A filter in the same statement costs no recall.** With `WHERE a.category = ?` or
+  `c.word_count >= ?` in the vector query, MariaDB reads the HNSW index in distance order and drops
+  rejected rows until `LIMIT` rows pass. For 10 filters admitting 8% to 93% of the passages, its top
+  5 matched an exact scan for all 60 questions (recall@5 = 1.000, about 3 ms). The usual workaround,
+  "take the N nearest, then filter", lost up to 85% of the true top 5. ([filtered search](#2-filtered-search-in-one-statement))
+- **A recall figure describes one index build.** Twenty fresh builds of the same 5,103 vectors gave
+  recall@10 from 0.870 to 0.955 at the default `mhnsw_ef_search` of 20. ([index builds](#4-every-index-build-is-a-different-graph))
+- **`ROUND()` in `ORDER BY` silently switches the vector index off**; a join does not.
+  ([query traps](#5-query-traps))
+- Adding keyword search to vector search **fixed 5 questions and broke 3**: no clear overall gain.
+  The question labels have not yet been reviewed by a second person.
 
 ## Ask one question
 
@@ -32,12 +39,43 @@ python -m quantrag.search "how much do traders expect a stock price to move"
 0.261  Technical analysis > Scientific technical analysis
 ```
 
-(Distances and headings only; the command also prints each passage.)
+(Distances and headings only; the command also prints each passage. Run it inside the virtual
+environment, `.venv/bin/python -m quantrag.search ...`, or as `make search Q="..."`.)
 
 I was asking about implied volatility. The search returned passages about general stock price
 behavior and hedging instead, probably because the question used everyday words ("traders", "stock
 price", "move") rather than options terminology, so the embeddings matched surface words instead.
 This is a single query, so it is an example, not a measurement.
+
+Restrict the search with ordinary SQL conditions, and ask MariaDB how it ran the query:
+
+```bash
+python -m quantrag.search --category portfolio --explain "what is a volatility smile"
+```
+
+```
+0.291  Factor investing > Low-volatility factor
+0.294  Post-modern portfolio theory > Volatility skewness
+0.351  Treynor ratio > Introduction
+0.379  Post-modern portfolio theory > Applications
+0.381  Risk parity > Introduction
+query plan (EXPLAIN):
+  table=c type=index key=embedding rows=5
+  table=a type=eq_ref key=PRIMARY rows=1 Using where
+vector index used: yes
+```
+
+| Flag | Meaning |
+|---|---|
+| `--k N` | number of passages (default 5) |
+| `--category NAME` | only articles in one theme: derivatives, macro, microstructure, portfolio, risk, stochastic |
+| `--min-words N` | only passages of at least N words |
+| `--strategy auto\|index\|exact\|oversample` | how a filter is applied ([filtered search](#2-filtered-search-in-one-statement)); `auto` = `index` |
+| `--mode hybrid` | vector and `FULLTEXT` rankings fused in one statement (no filters) |
+| `--explain` | print the query plan and whether the vector index was used |
+
+Every statement lives in [quantrag/queries.py](quantrag/queries.py), written so it can be pasted
+into the SQL client; values are always bound parameters.
 
 ## Setup
 
@@ -57,15 +95,18 @@ first run downloads the Python packages and the embedding model. Running it agai
 that are already loaded. To choose your own database password, copy `.env.example` to `.env` and
 edit it before the first run.
 
-To regenerate the results below on your machine (about half a minute once the data is loaded):
+To regenerate the results below on your machine (about a minute and a half once the data is loaded):
 
 ```bash
 make reproduce
 ```
 
-It reloads the questions and writes `results/repro.csv`, `results/atlas_repro.csv` and
-`results/sweep_repro.csv` next to the committed files, so you can compare them without overwriting
-anything. Each experiment also has its own target:
+It reloads the questions and writes `results/repro.csv`, `results/atlas_repro.csv`,
+`results/sweep_repro.csv`, `results/filters_repro.csv` and `results/join_path_repro.csv` next to the committed files, so you can
+compare them without overwriting anything. Index-dependent numbers (recall, hit rates, verdicts)
+will differ a little from ours, because your index is a different build: expect them inside the
+ranges in [Every index build is a different graph](#4-every-index-build-is-a-different-graph).
+Each experiment also has its own target:
 
 | Target | Writes | Measures |
 |---|---|---|
@@ -73,8 +114,11 @@ anything. Each experiment also has its own target:
 | `make eval NAME=run5` | `results/run5.csv` | recall@10 against an exact scan, hit@1, hit@5, latency |
 | `make atlas NAME=run3` | `results/atlas_run3.csv` | found / confused / missed, vector vs hybrid |
 | `make sweep NAME=b` | `results/sweep_b.csv` | recall and latency for `mhnsw_ef_search` 10 to 160, 5 runs |
+| `make filters` | `results/filters.csv`, `results/filters_plans.csv` | filtered search: recall, short results and time per strategy and filter, 2 runs, plus query plans |
+| `make join-path` | `results/join_path.csv` | chunks-only vs join statement on the same index, across `mhnsw_ef_search`, 2 runs |
+| `make builds` | `results/builds.csv` | recall and hit rates over 20 fresh index builds in a scratch table (your `chunks` table is not changed) |
 
-Without `NAME`, `atlas` and `sweep` write `results/atlas.csv` and `results/sweep.csv`. A run name may
+Without `NAME`, `atlas`, `sweep`, `filters`, `join-path` and `builds` write the files without a suffix. A run name may
 contain only letters, digits, `_` and `-`.
 
 `make clean` removes the database **and its stored data**.
@@ -140,9 +184,9 @@ FROM chunks ORDER BY distance LIMIT 5;
 
 In the `key` column you should see `embedding`, the vector index.
 
-### 4. The join that skips the index
+### 4. A join keeps the index; rounding the sort key does not
 
-This looks like the natural way to show titles:
+A join to show titles still uses the vector index:
 
 ```sql
 EXPLAIN SELECT a.title, VEC_DISTANCE_COSINE(c.embedding, @q) AS distance
@@ -150,21 +194,41 @@ FROM chunks c JOIN articles a ON a.article_id = c.article_id
 ORDER BY distance LIMIT 5;
 ```
 
-In our run `embedding` does not appear in the plan: MariaDB starts from `articles` and sorts the
-results afterwards. The query in step 2 avoids this by taking the nearest chunks first.
+`key` is `embedding` for `c`. Now round the distance in the alias the query sorts by:
+
+```sql
+EXPLAIN SELECT a.title, ROUND(VEC_DISTANCE_COSINE(c.embedding, @q), 3) AS distance
+FROM chunks c JOIN articles a ON a.article_id = c.article_id
+ORDER BY distance LIMIT 5;
+```
+
+`type` becomes `ALL` and `Extra` says `Using filesort`: the sort key is now an expression the index
+cannot deliver in order, so every row is compared and sorted. Round in the select list under another
+name, and sort by the bare distance function, as in step 5.
 
 ### 5. Combine meaning with an ordinary filter
 
 Search only the articles in the `risk` theme:
 
 ```sql
-SELECT a.title, c.section, ROUND(VEC_DISTANCE_COSINE(c.embedding, @q), 3) AS distance
+SELECT a.title, c.section, ROUND(VEC_DISTANCE_COSINE(c.embedding, @q), 3) AS dist
 FROM chunks c JOIN articles a ON a.article_id = c.article_id
 WHERE a.category = 'risk'
-ORDER BY distance LIMIT 5;
+ORDER BY VEC_DISTANCE_COSINE(c.embedding, @q) LIMIT 5;
 ```
 
-Put `EXPLAIN` in front of it: in our run this plan does not use the vector index either.
+| title | section | dist |
+|---|---|---|
+| Financial risk | Market risk | 0.294 |
+| Copula (statistics) | Quantitative finance | 0.295 |
+| Market risk | Measuring the potential loss amount due to market risk | 0.300 |
+| Beta (finance) | Special cases | 0.300 |
+| Financial risk | Hedging | 0.301 |
+
+Put `ANALYZE` in front of it to run it and see what was actually read. In our run `c` was read
+through `key = embedding` with `r_rows = 168`, and `r_filtered` for `a` was 2.98%: MariaDB walked
+the index from the nearest passage outwards and kept going until 5 passages from the `risk` theme
+had passed. That is why the filter costs no recall ([filtered search](#2-filtered-search-in-one-statement)).
 
 ## How it works
 
@@ -190,8 +254,9 @@ erDiagram
   articles ||--o{ questions : "is the answer to"
 ```
 
-Full definition: [sql/01_schema.sql](sql/01_schema.sql). `article_links` is defined but not loaded
-yet. `questions` is loaded from a CSV file that will be published once every source is listed.
+Full definition: [sql/01_schema.sql](sql/01_schema.sql), plus an index on `chunks(word_count)` in
+[sql/02_word_count_index.sql](sql/02_word_count_index.sql). `article_links` is defined but not
+loaded yet. `questions` is loaded from [data_quant/questions.csv](data_quant/questions.csv).
 
 Splitting articles and chunks into two tables avoids repeating article metadata (title, category,
 URL) across 5,103 chunk rows and keeps article-level deduplication (UNIQUE on title) clean. chunks
@@ -199,10 +264,21 @@ uses ON DELETE CASCADE because passages have no meaning without their parent art
 questions uses ON DELETE RESTRICT so deleting or re-ingesting an article never accidentally wipes
 evaluation ground truth.
 
+`word_count` sits on `chunks` rather than being computed in queries so that a length filter is an
+ordinary indexed column. The B-tree index on it pays off when the filter is selective: for
+`word_count >= 200` (12% of passages) the exact scan reads only those rows through it and took
+1.3 ms, faster than the vector index path (2.7 ms) and exact by construction
+([results/filters_plans.csv](results/filters_plans.csv)). The vector index itself is declared in the
+table, `VECTOR INDEX (embedding) M=6 DISTANCE=COSINE`, so it is maintained by the same transactions
+that insert and delete chunks.
+
 ## What we found
 
 All numbers are from MariaDB 11.8.9 in Docker on one laptop (Intel i5-1145G7), 5,103 chunks,
-vector index `M=6`, `mhnsw_ef_search=20`.
+vector index `M=6`, `mhnsw_ef_search=20` unless stated. Sections 1 and 3 were measured on the
+index built at ingest. Adding the `word_count` index later rebuilt the table and its vector index;
+sections 2 and 5 were measured after that, and section 4 on 20 fresh builds. Section 4 explains why
+this matters.
 
 ### 1. Which questions get confused, and does hybrid search help?
 
@@ -227,7 +303,60 @@ lists did move: 17 of 120 rows changed a position, 4 of those inside the top 5, 
 change a verdict. Raw verdicts: [results/atlas.csv](results/atlas.csv) and
 [results/atlas_run2.csv](results/atlas_run2.csv) (`make atlas NAME=run2`).
 
-### 2. The index compared with an exact search
+### 2. Filtered search in one statement
+
+Experiment E-3 ([quantrag/filters.py](quantrag/filters.py), `make filters`). A filtered search asks
+for the 5 nearest passages among those that pass an ordinary condition. Three single statements
+([quantrag/queries.py](quantrag/queries.py)) answer it:
+
+- **exact**: the filter in the `WHERE`, vector index switched off with `IGNORE INDEX (embedding)`.
+  Exact by construction, so it is the ground truth here.
+- **index**: the same statement with the optimizer free to choose. The plan reads `chunks` through
+  the vector index (`key = embedding`) and applies the filter to each row it reads.
+- **oversample**: the N nearest passages through the index in a derived table, then the filter
+  (N = 20 or 100 below). This is the common workaround when a vector store cannot filter.
+
+60 questions × 10 filters, 2 runs (recall identical in both), warm server; times are medians of
+the timed pass, in milliseconds. "Short" is the share of queries that returned fewer than 5 rows.
+
+| Filter | Admits | exact, ms | index: recall@5 / ms | oversample N=20: recall / short | N=100: recall / short / ms |
+|---|---|---|---|---|---|
+| `category = portfolio` | 8.3% | 4.7 | 1.000 / 3.0 | 0.26 / 83% | 0.65 / 47% / 1.2 |
+| `category = risk` | 8.4% | 4.8 | 1.000 / 3.1 | 0.25 / 83% | 0.55 / 62% / 1.1 |
+| `category = microstructure` | 9.9% | 4.7 | 1.000 / 3.1 | 0.33 / 85% | 0.71 / 43% / 1.1 |
+| `word_count >= 200` | 11.8% | 1.3 | 1.000 / 2.7 | 0.51 / 88% | 0.99 / 0% / 1.1 |
+| `category = derivatives` | 17.8% | 4.5 | 1.000 / 2.9 | 0.47 / 65% | 0.91 / 8% / 1.1 |
+| `category = stochastic` | 19.9% | 5.5 | 1.000 / 3.7 | 0.15 / 88% | 0.28 / 80% / 1.1 |
+| `category = macro` | 35.8% | 4.7 | 1.000 / 3.1 | 0.33 / 72% | 0.77 / 32% / 1.2 |
+| `word_count >= 150` | 50.7% | 4.6 | 1.000 / 2.8 | 0.98 / 0% | 1.00 / 0% / 1.1 |
+| `word_count >= 80` | 77.5% | 6.4 | 1.000 / 2.8 | 0.99 / 0% | 1.00 / 0% / 1.1 |
+| `word_count >= 40` | 92.6% | 7.4 | 1.000 / 2.8 | 0.99 / 0% | 1.00 / 0% / 1.1 |
+
+Raw data: [results/filters.csv](results/filters.csv); plans: [results/filters_plans.csv](results/filters_plans.csv).
+
+What this shows:
+
+- **MariaDB's own plan keeps recall when the filter is in the statement.** The **index** strategy
+  matched the exact top 5 for every question under every filter, and never returned fewer than 5
+  rows. `ANALYZE` shows why (tutorial step 5): the index is read in distance order until `LIMIT`
+  rows pass the filter, 168 rows for one `risk` query.
+- **Oversampling fails on the filters that matter.** A category admitting 36% of all passages still
+  left 32% of queries short at N = 100, and `stochastic` (20%) kept only 0.28 of the true top 5. A
+  question's nearest passages sit in its own theme, so the share of the table a filter admits
+  understates how few of *those* neighbours pass it. Length filters, which cut across themes,
+  behaved as their share predicts.
+- **Raising `mhnsw_ef_search` did not help oversampling.** Every oversample cell was repeated with
+  `mhnsw_ef_search` raised to N (50, 100): recall was unchanged in all of them. With `LIMIT N` above
+  `ef_search`, the index already returned N rows.
+- **For a selective length filter, a B-tree beats the vector index.** The exact scan of
+  `word_count >= 200` uses the `word_count` index (601 rows estimated, `Using index condition`) and
+  took 1.3 ms against 2.7 ms for the vector index path. For a filter that admits most rows, the
+  exact scan is the slowest option (7.4 ms at 93%).
+
+So the CLI default (`--strategy auto`) is **index**. Limits: one index build, one corpus of 5,103
+passages, filters on two columns only; recall is against the exact top 5 of the same filter.
+
+### 3. The index compared with an exact search
 
 Top 10 passages for the 60 questions. The exact search uses `IGNORE INDEX (embedding)`. Times are
 medians of the database query only, after a warm-up pass, without embedding the question.
@@ -239,17 +368,58 @@ medians of the database query only, after a warm-up pass, without embedding the 
 | Exact search, median | 7.11 ms | 6.52 ms |
 | Correct article in top 1 / top 5 (index) | 0.500 / 0.767 | 0.500 / 0.767 |
 
-The index was about 9 to 10 times faster and returned about 90% of the exact top 10.
+The index was about 9 to 10 times faster and returned about 90% of the exact top 10 **on this
+build**. Over 20 other builds, the same measurement ranged from 0.870 to 0.955 (next section).
 
-### 3. Two query traps
+### 4. Every index build is a different graph
 
-**A plain join skips the vector index** (checked with `EXPLAIN`; query plans only):
+We found this by accident: adding the `word_count` index rebuilt the `chunks` table, and recall@10
+of the same 60 questions changed although not a single row had. HNSW links each inserted vector
+into a layered graph, and two loads of the same rows can produce different graphs.
 
-| Query shape | Vector index used |
-|---|---|
-| `chunks` only, `ORDER BY` distance `LIMIT 5` | yes |
-| `chunks JOIN articles`, then `ORDER BY ... LIMIT 5` | no |
-| nearest chunks in a subquery, then join | yes |
+Experiment E-13 ([quantrag/builds.py](quantrag/builds.py), `make builds`) measures the spread. Each
+build is a fresh scratch table, `CREATE TABLE chunks_build LIKE chunks` filled with
+`INSERT ... SELECT * FROM chunks` over a new connection: the same insert path as loading the data.
+For each build, the 60 questions are scored as in section 3. 10 builds per run, 2 runs:
+
+| `mhnsw_ef_search` | recall@10: mean (sd) | min to max | hit@5: mean | min to max |
+|---|---|---|---|---|
+| 10 | 0.862 (0.035) | 0.772 to 0.923 | 0.723 | 0.667 to 0.767 |
+| 20 (default) | 0.928 (0.023) | 0.870 to 0.955 | 0.751 | 0.717 to 0.767 |
+| 40 | 0.970 (0.010) | 0.945 to 0.985 | 0.765 | 0.750 to 0.783 |
+
+Raw data: [results/builds.csv](results/builds.csv).
+
+- A single recall figure is one draw. The 0.905 in section 3 is inside the range, but a reader who
+  runs `make setup` gets a build of their own and will see a different value.
+- A wider search narrows the spread: the range shrinks from 0.15 at ef 10 to 0.04 at ef 40. Raising
+  `mhnsw_ef_search` buys stability as well as recall.
+- Whether the correct *article* is found (hit@5) moves much less than recall: most missed neighbours
+  are other passages of articles already in the top 5.
+
+### 5. Query traps
+
+**`ROUND()` in the sort key switches the vector index off** (tutorial step 4). With
+`ROUND(VEC_DISTANCE_COSINE(...), 3) AS distance ... ORDER BY distance`, the plan is a full scan and
+sort, also on `chunks` alone; with the bare function in `ORDER BY` the index is used, with or without
+a join or a `WHERE`. Our first notes blamed the join; isolating the cases showed it was the rounding.
+
+**A join that sorts by distance takes a slower path that is exact.** Experiment E-14
+([quantrag/join_path.py](quantrag/join_path.py), `make join-path`, 2 runs with identical recall):
+recall@10 against the exact scan for the 60 questions.
+
+| `mhnsw_ef_search` | 1 | 5 | 10 | 20 | 40 |
+|---|---|---|---|---|---|
+| `chunks` only, `ORDER BY` distance `LIMIT 10` | 0.948 | 0.948 | 0.948 | 0.978 | 0.987 |
+| `chunks JOIN articles`, same `ORDER BY ... LIMIT 10` | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
+
+Both plans show `key = embedding`, but the join took a median of about 2.8 ms at every setting
+against about 0.2 ms for `chunks` alone ([results/join_path.csv](results/join_path.csv)).
+`mhnsw_ef_search` governs only the single-table form. We think that without a `LIMIT` pushed down
+to the index, the graph search is not cut off at `ef_search`; we have not confirmed this in the
+server source. The derived-table form (step 2, `VECTOR_SQL`) keeps the fast, approximate path; the
+join form trades about 2.5 ms for exact results, which is also why filtered search in one statement
+(section 2) loses nothing.
 
 **Converting the query vector inside `ORDER BY` made the exact search about 100 times slower.**
 With `VEC_FromText(?)` in the statement, the exact search took a median of 691.6 ms; passing an
@@ -257,7 +427,7 @@ already converted binary vector took 6.9 ms, with the same results (10 questions
 suspect the text is converted again for every row, but have not proven it. The evaluation therefore
 converts each question once.
 
-### 4. Data quality problems in the source text
+### 6. Data quality problems in the source text
 
 | Problem | Measured |
 |---|---|
@@ -276,13 +446,23 @@ The effect of the first two on search quality is not measured yet.
 3. Questions are embedded with the search instruction suggested for the BGE model.
 4. `make eval NAME=<run>` ([quantrag/evaluate.py](quantrag/evaluate.py)) measures recall, hit
    rates and time; `make atlas` ([quantrag/atlas.py](quantrag/atlas.py)) produces the verdicts;
-   `make sweep` ([quantrag/sweep.py](quantrag/sweep.py)) measures the `mhnsw_ef_search` trade-off.
-   All three read the questions loaded by `make questions`, and `make reproduce` runs them all.
+   `make sweep` ([quantrag/sweep.py](quantrag/sweep.py)) measures the `mhnsw_ef_search` trade-off;
+   `make filters` ([quantrag/filters.py](quantrag/filters.py)) compares the three filtered-search
+   strategies; `make join-path` ([quantrag/join_path.py](quantrag/join_path.py)) compares two
+   statement shapes on the same index; `make builds` ([quantrag/builds.py](quantrag/builds.py)) repeats the evaluation over
+   fresh index builds. All read the questions loaded by `make questions`; `make reproduce` runs all
+   but `builds`.
+5. Every query vector is converted to MariaDB's binary format once, before timing. Each timed pass
+   follows an untimed warm-up pass; times are medians; every experiment ran at least twice, and a
+   prediction was written down before the `ef_search` sweep and the filtered-search experiment.
 
 ## Why MariaDB
 
-Because the vectors and article data are in one database, we can run vector similarity search and
-join article metadata in one SQL statement. Each article and its chunks are saved in one
+Because the vectors and article data are in one database, a filtered semantic search is one SQL
+statement, and MariaDB's optimizer combines the vector index with the relational filter: it reads
+the index in distance order and applies the `WHERE` to each row until enough rows pass (section 2).
+A separate vector store would need the oversample-then-filter workaround, which lost up to 85% of
+the true top 5 here. We can also join article metadata in the same statement. Each article and its chunks are saved in one
 transaction, so a crash or error mid-load never leaves a half-ingested article behind. Deleting an
 article also removes its chunks and vector index entries automatically via `ON DELETE CASCADE`, so
 there is no second system to keep in sync.
@@ -293,7 +473,8 @@ there is no second system to keep in sync.
 - The article labels in [data_quant/questions.csv](data_quant/questions.csv) have not yet been
   reviewed by a second person.
 - Some questions contain the title of the correct article, which makes them easier.
-- One corpus, one machine, one embedding model, default index settings.
+- One corpus, one machine, one embedding model, one index setting (`M=6`).
+- Index-dependent numbers come from one index build each; section 4 gives the spread across builds.
 - Cosine distance only says which passages are closest, not whether they answer the question.
 - Chunks over 512 tokens are only partly embedded.
 - Setup has been run on one Linux machine.
