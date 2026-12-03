@@ -118,3 +118,11 @@ JOIN chunks c ON c.chunk_id = fused.chunk_id
 JOIN articles a ON a.article_id = c.article_id
 ORDER BY fused.rrf DESC, fused.chunk_id
 LIMIT 5;
+
+
+-- Step 9. A limit of the keyword side: FULLTEXT ignores words shorter than
+-- innodb_ft_min_token_size (3 by default), so the acronym "IV" (implied volatility) cannot be
+-- found by MATCH, although passages contain it. Hybrid search cannot help two-letter acronyms.
+SELECT @@innodb_ft_min_token_size AS min_token_size,
+       (SELECT COUNT(*) FROM chunks WHERE MATCH(chunk_text) AGAINST ('IV')) AS match_finds,
+       (SELECT COUNT(*) FROM chunks WHERE chunk_text LIKE BINARY '% IV %') AS text_contains;

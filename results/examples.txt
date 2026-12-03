@@ -173,3 +173,14 @@ LIMIT 5
 | Volatility (finance)  | Volatility terminology                       | 0.0303 |
 | Volatility smile      | Implied volatility surface                   | 0.0297 |
 +-----------------------+----------------------------------------------+--------+
+--------------
+SELECT @@innodb_ft_min_token_size AS min_token_size,
+       (SELECT COUNT(*) FROM chunks WHERE MATCH(chunk_text) AGAINST ('IV')) AS match_finds,
+       (SELECT COUNT(*) FROM chunks WHERE chunk_text LIKE BINARY '% IV %') AS text_contains
+--------------
+
++----------------+-------------+---------------+
+| min_token_size | match_finds | text_contains |
++----------------+-------------+---------------+
+|              3 |           0 |             1 |
++----------------+-------------+---------------+
