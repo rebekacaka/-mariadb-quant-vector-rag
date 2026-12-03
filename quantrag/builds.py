@@ -32,9 +32,10 @@ import os
 import statistics
 import sys
 import time
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from pymysql.cursors import Cursor
+from sentence_transformers import SentenceTransformer
 
 from quantrag.db import connect
 from quantrag.embedding import embed, load_model, to_vector_text
@@ -54,6 +55,9 @@ BUILD_INDEXED_SQL = ("SELECT chunk_id, article_id FROM chunks_build "
                      "ORDER BY VEC_DISTANCE_COSINE(embedding, %s) LIMIT %s")
 SET_EF_SQL = "SET SESSION mhnsw_ef_search = %s"
 QUESTIONS_SQL = "SELECT question_text, correct_article_id FROM questions ORDER BY question_id"
+# size of the hidden tablespace(s) holding the scratch table's HNSW graph
+INDEX_BYTES_SQL = ("SELECT COALESCE(SUM(FILE_SIZE), 0) FROM information_schema.INNODB_SYS_TABLESPACES "
+                   "WHERE NAME LIKE CONCAT(DATABASE(), '/chunks\\_build#i#%%')")
 
 # (binary query vector, correct article id, exact top-10 chunk ids)
 Question = Tuple[bytes, int, List[int]]
@@ -63,45 +67,56 @@ def score(cursor: Cursor, questions: List[Question]) -> Dict[str, float]:
     recall: List[float] = []
     hit1: List[float] = []
     hit5: List[float] = []
+    times: List[float] = []
     for vector, correct, truth in questions:
+        start = time.perf_counter()
         cursor.execute(BUILD_INDEXED_SQL, (vector, K))
         rows = cursor.fetchall()
+        times.append((time.perf_counter() - start) * 1000)
         articles = [row[1] for row in rows]
         recall.append(overlap_recall([row[0] for row in rows], truth))
         hit1.append(1.0 if articles[:1] == [correct] else 0.0)
         hit5.append(1.0 if correct in articles[:5] else 0.0)
     return {"recall": statistics.mean(recall), "hit1": statistics.mean(hit1),
-            "hit5": statistics.mean(hit5)}
+            "hit5": statistics.mean(hit5), "median_ms": statistics.median(times)}
 
 
-def build_and_score(questions: List[Question]) -> Tuple[float, Dict[int, Dict[str, float]]]:
-    """One fresh build on a new connection; returns the load time and the scores per ef."""
+def build_and_score(questions: List[Question], index_ddl: Optional[str] = None,
+                    ef_values: Sequence[int] = EF_VALUES) -> Tuple[float, int, Dict[int, Dict[str, float]]]:
+    """One fresh build on a new connection.
+
+    ``index_ddl`` (a fixed statement) replaces the vector index of the still-empty scratch table,
+    e.g. with another ``M`` (``quantrag.m_sweep``). Returns the load time in seconds, the size of
+    the HNSW tablespace in bytes, and the scores per ef_search.
+    """
     conn = connect()
     cursor = conn.cursor()
     try:
         cursor.execute(DROP_BUILD_SQL)
         cursor.execute(CREATE_BUILD_SQL)
+        if index_ddl is not None:
+            cursor.execute(index_ddl)
         start = time.perf_counter()
         cursor.execute(FILL_BUILD_SQL)
         conn.commit()
         load_s = time.perf_counter() - start
+        cursor.execute(INDEX_BYTES_SQL)
+        size_row = cursor.fetchone()
+        index_bytes = int(size_row[0]) if size_row else 0
         scores: Dict[int, Dict[str, float]] = {}
-        for ef in EF_VALUES:
+        for ef in ef_values:
             cursor.execute(SET_EF_SQL, (ef,))
             score(cursor, questions)                       # warm-up pass, not recorded
             scores[ef] = score(cursor, questions)
-        return load_s, scores
+        return load_s, index_bytes, scores
     finally:
         cursor.execute(DROP_BUILD_SQL)                     # never leave the scratch table behind
         cursor.close()
         conn.close()
 
 
-def main() -> None:
-    run_name: Optional[str] = sys.argv[1] if len(sys.argv) > 1 else None
-    out_path = results_path("builds", run_name)
-    model = load_model()
-
+def load_questions(model: SentenceTransformer) -> List[Question]:
+    """Embed the questions, convert each vector once, and compute its exact top 10 on chunks."""
     conn = connect()
     cursor = conn.cursor()
     cursor.execute(QUESTIONS_SQL)
@@ -116,11 +131,18 @@ def main() -> None:
         questions.append((vector, correct, [r[0] for r in cursor.fetchall()]))
     cursor.close()
     conn.close()
+    return questions
+
+
+def main() -> None:
+    run_name: Optional[str] = sys.argv[1] if len(sys.argv) > 1 else None
+    out_path = results_path("builds", run_name)
+    questions = load_questions(load_model())
 
     results: List[Dict[str, Any]] = []
     for run in range(1, RUNS + 1):
         for build in range(1, BUILDS + 1):
-            load_s, scores = build_and_score(questions)
+            load_s, _index_bytes, scores = build_and_score(questions)
             for ef in EF_VALUES:
                 row = {"run": run, "build": build, "ef_search": ef,
                        "recall": round(scores[ef]["recall"], 4),
