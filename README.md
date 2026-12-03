@@ -52,9 +52,30 @@ make search Q="what is value at risk"
 ```
 
 `make setup` creates the virtual environment, creates `.env` from `.env.example` if it is missing,
-starts MariaDB, loads the schema and ingests the articles. The first run downloads the Python
-packages and the embedding model. Running it again skips articles that are already loaded. To choose
-your own database password, copy `.env.example` to `.env` and edit it before the first run.
+starts MariaDB, loads the schema, ingests the articles and loads the 60 evaluation questions. The
+first run downloads the Python packages and the embedding model. Running it again skips articles
+that are already loaded. To choose your own database password, copy `.env.example` to `.env` and
+edit it before the first run.
+
+To regenerate the results below on your machine (about half a minute once the data is loaded):
+
+```bash
+make reproduce
+```
+
+It reloads the questions and writes `results/repro.csv`, `results/atlas_repro.csv` and
+`results/sweep_repro.csv` next to the committed files, so you can compare them without overwriting
+anything. Each experiment also has its own target:
+
+| Target | Writes | Measures |
+|---|---|---|
+| `make questions` | `questions` table | loads `data_quant/questions.csv` |
+| `make eval NAME=run5` | `results/run5.csv` | recall@10 against an exact scan, hit@1, hit@5, latency |
+| `make atlas NAME=run3` | `results/atlas_run3.csv` | found / confused / missed, vector vs hybrid |
+| `make sweep NAME=b` | `results/sweep_b.csv` | recall and latency for `mhnsw_ef_search` 10 to 160, 5 runs |
+
+Without `NAME`, `atlas` and `sweep` write `results/atlas.csv` and `results/sweep.csv`. A run name may
+contain only letters, digits, `_` and `-`.
 
 `make clean` removes the database **and its stored data**.
 
@@ -200,8 +221,11 @@ vector and `FULLTEXT` rankings with reciprocal rank fusion (50 candidates each, 
 | **All 60** | **39** | **41** | **5** | **3** |
 
 Over all questions, confused went from 12 to 11 and missed from 9 to 8. With 5 fixed against 3
-broken, a two-sided sign test gives p of about 0.73, so this could easily be chance. This is one
-run. Raw verdicts: [results/atlas.csv](results/atlas.csv).
+broken, a two-sided sign test gives p of about 0.73, so this could easily be chance. Two runs gave
+the same verdict for every question under both methods. Positions further down the 50-candidate
+lists did move: 17 of 120 rows changed a position, 4 of those inside the top 5, none enough to
+change a verdict. Raw verdicts: [results/atlas.csv](results/atlas.csv) and
+[results/atlas_run2.csv](results/atlas_run2.csv) (`make atlas NAME=run2`).
 
 ### 2. The index compared with an exact search
 
@@ -250,8 +274,10 @@ The effect of the first two on search quality is not measured yet.
 2. Clean formula residue, split by section into chunks of about 200 words, and embed them
    ([quantrag/ingest.py](quantrag/ingest.py)).
 3. Questions are embedded with the search instruction suggested for the BGE model.
-4. `python -m quantrag.evaluate <name>` measures recall, hit rates and time.
-   `python -m quantrag.atlas` produces the verdicts. Both need the question file.
+4. `make eval NAME=<run>` ([quantrag/evaluate.py](quantrag/evaluate.py)) measures recall, hit
+   rates and time; `make atlas` ([quantrag/atlas.py](quantrag/atlas.py)) produces the verdicts;
+   `make sweep` ([quantrag/sweep.py](quantrag/sweep.py)) measures the `mhnsw_ef_search` trade-off.
+   All three read the questions loaded by `make questions`, and `make reproduce` runs them all.
 
 ## Why MariaDB
 
