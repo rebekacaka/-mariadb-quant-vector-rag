@@ -8,7 +8,9 @@ Usage: make test
        .venv/bin/python -m pytest tests/test_chunking.py -v
 """
 
-from quantrag.chunking import chunk_article, clean_formulas, make_chunks, sectioned_paragraphs
+from quantrag.chunking import (chunk_article, clean_formulas, make_chunks, sectioned_paragraphs,
+                               split_long_paragraphs)
+from quantrag.embedding import to_vector_text
 
 
 # 3 short lines in a row from broken Wikipedia math get collapsed into [formula]
@@ -39,3 +41,32 @@ def test_reference_sections_are_skipped() -> None:
     chunks = chunk_article("Title", text, 200)
     assert len(chunks) == 1
     assert "cited book" not in chunks[0]["text"]
+
+# one or two short lines are not a formula, but they still end the paragraph (finding F1's fix)
+def test_short_run_keeps_a_paragraph_break() -> None:
+    assert clean_formulas("First line\nx\nSecond line") == "First line\n\nSecond line"
+
+
+# a heading that comes back later in the article starts a new group (finding F6)
+def test_reappearing_heading_is_a_separate_group() -> None:
+    text = "== A ==\nOne.\n\n== B ==\nTwo.\n\n== A ==\nThree."
+    sections = [chunk["section"] for chunk in chunk_article("T", text, 200)]
+    assert sections == ["A", "B", "A"]
+
+
+def test_long_paragraph_is_split_at_sentence_ends() -> None:
+    sentence = " ".join(["word"] * 49) + "."             # 50 words
+    paragraph = " ".join([sentence] * 5)                 # 250 words
+    pieces = split_long_paragraphs([paragraph, "short one"], 200)
+    assert len(pieces) == 6
+    assert all(piece.endswith(".") for piece in pieces[:5])
+    assert pieces[-1] == "short one"
+
+
+def test_chunk_text_starts_with_title_and_section() -> None:
+    chunk = chunk_article("Value at risk", "== Definition ==\nA loss quantile.", 200)[0]
+    assert chunk["text"].startswith("Value at risk > Definition\n\n")
+
+
+def test_vector_text_format() -> None:
+    assert to_vector_text([1, 2.5, -0.25]) == "[1.0,2.5,-0.25]"
