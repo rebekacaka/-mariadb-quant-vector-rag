@@ -1,4 +1,4 @@
-.PHONY: setup db schema ingest questions search eval atlas sweep filters builds m-sweep diversity join-path native-cost examples reproduce test clean
+.PHONY: setup db schema ingest questions search eval atlas sweep filters builds m-sweep diversity join-path native-cost examples charts reproduce test clean
 
 VENV = .venv
 PY = $(VENV)/bin/python
@@ -97,6 +97,11 @@ reproduce: questions
 
 clean:
 	docker compose down -v
+
+# README charts in img/ from the committed results/*.csv (no database needed)
+charts: $(VENV)
+	$(PY) -m pip install -q -r requirements-dev.txt
+	$(PY) -m scripts.make_charts
 
 test: $(VENV)
 	$(PY) -m pip install -r requirements-dev.txt
