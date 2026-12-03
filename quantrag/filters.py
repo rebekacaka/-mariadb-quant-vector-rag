@@ -15,8 +15,10 @@ Variants: ``index`` and ``oversample`` are also run with ``mhnsw_ef_search`` rai
 index, to N for oversample), because the index keeps only ef_search candidates per search and a
 LIMIT larger than that may not be served as asked.
 
-Filters: each of the six themes (``a.category = ?``) and ``c.word_count >= 40, 80, 150, 200``. The
-selectivity of a filter is the share of all chunks it admits, measured with ``ADMITTED_SQL``.
+Filters: each of the six themes (``a.category = ?``), ``c.word_count >= 40, 80, 150, 200``, and
+"linked from" three articles (``EXISTS`` on ``article_links``): *Market microstructure*, *Implied
+volatility* and *Value at risk*, chosen before the run for their spread of selectivity (3% to 17%
+of chunks). The selectivity of a filter is the share of all chunks it admits (``ADMITTED_SQL``).
 
 Method, per run, per filter, per strategy: one untimed warm-up pass over the 60 questions, then a
 timed pass. Metrics over the 60 questions: recall@5 against the exact top 5 of the same run
@@ -26,7 +28,7 @@ Question vectors are converted to MariaDB's binary format once, before any timin
 
 Writes ``results/filters.csv`` (columns run, filter, selectivity, strategy, oversample, ef_search,
 recall, short_results, median_ms), and ``results/filters_plans.csv`` with the ``EXPLAIN`` of each
-statement shape for one category filter and one length filter. With a run name, both files get the
+statement shape for the most selective category, length and link filter. With a run name, both files get the
 suffix ``_<run>``. Prints each row as it is measured.
 
 Usage: .venv/bin/python -m quantrag.filters [run_name]   (or: make filters)
@@ -54,14 +56,15 @@ K = 5
 RUNS = 2
 OVERSAMPLE_FACTORS = [4, 10, 20]
 MIN_WORDS = [40, 80, 150, 200]
+LINKED_FROM = ["Market microstructure", "Implied volatility", "Value at risk"]
 INDEX_EF_RAISED = 100
 
 SET_EF_SQL = "SET SESSION mhnsw_ef_search = %s"
 GET_EF_SQL = "SELECT @@SESSION.mhnsw_ef_search"
 TOTAL_SQL = "SELECT COUNT(*) FROM chunks"
 
-# a filter is (name, category, min_words); exactly one of the two is set
-Filter = Tuple[str, Optional[str], Optional[int]]
+# a filter is (name, category, min_words, linked_from); exactly one of the three is set
+Filter = Tuple[str, Optional[str], Optional[int], Optional[str]]
 # a strategy is (name, statement, oversample factor or 0, ef_search to set or None for the default)
 Strategy = Tuple[str, str, int, Optional[int]]
 
@@ -81,10 +84,10 @@ def strategies(default_ef: int) -> List[Strategy]:
 
 def params_for(strategy: Strategy, vector: bytes, flt: Filter) -> Tuple[Any, ...]:
     name, _sql, factor, _ef = strategy
-    _fname, category, min_words = flt
+    _fname, category, min_words, linked_from = flt
     if name == "oversample":
-        return oversample_params(vector, K * factor, category, min_words, K)
-    return filtered_params(vector, category, min_words, K)
+        return oversample_params(vector, K * factor, category, min_words, K, linked_from)
+    return filtered_params(vector, category, min_words, K, linked_from)
 
 
 def run_pass(cursor: Cursor, sql: str, params: Sequence[Tuple[Any, ...]]) -> Tuple[List[List[int]], List[float]]:
@@ -107,10 +110,9 @@ def set_ef(cursor: Cursor, ef: Optional[int], default_ef: int) -> int:
 
 
 def record_plans(cursor: Cursor, vector: bytes, filters: List[Filter], default_ef: int) -> List[Dict[str, Any]]:
-    """EXPLAIN every statement shape for the most selective category and length filters."""
-    category_filters = [f for f in filters if f[1] is not None]
-    length_filters = [f for f in filters if f[2] is not None]
-    chosen = [category_filters[0], length_filters[0]]   # filters are sorted most selective first
+    """EXPLAIN every statement shape for the most selective category, length and link filters."""
+    # filters are sorted most selective first
+    chosen = [[f for f in filters if f[i] is not None][0] for i in (1, 2, 3)]
     out: List[Dict[str, Any]] = []
     for flt in chosen:
         for strategy in strategies(default_ef):
@@ -154,16 +156,17 @@ def main() -> None:
     default_ef = int(ef_row[0])
 
     cursor.execute(CATEGORIES_SQL)
-    filters: List[Filter] = [(f"category={c}", c, None) for (c,) in cursor.fetchall()]
-    filters += [(f"min_words={n}", None, n) for n in MIN_WORDS]
+    filters: List[Filter] = [(f"category={c}", c, None, None) for (c,) in cursor.fetchall()]
+    filters += [(f"min_words={n}", None, n, None) for n in MIN_WORDS]
+    filters += [(f"linked_from={t}", None, None, t) for t in LINKED_FROM]
 
     cursor.execute(TOTAL_SQL)
     total_row = cursor.fetchone()
     assert total_row is not None
     total = int(total_row[0])
     selectivity: Dict[str, float] = {}
-    for name, category, min_words in filters:
-        cursor.execute(ADMITTED_SQL, filter_params(category, min_words))
+    for name, category, min_words, linked_from in filters:
+        cursor.execute(ADMITTED_SQL, filter_params(category, min_words, linked_from))
         admitted_row = cursor.fetchone()
         assert admitted_row is not None
         selectivity[name] = int(admitted_row[0]) / total
@@ -174,7 +177,7 @@ def main() -> None:
     for run in range(1, RUNS + 1):
         for flt in filters:
             set_ef(cursor, None, default_ef)
-            exact_params = [filtered_params(v, flt[1], flt[2], K) for v in vectors]
+            exact_params = [filtered_params(v, flt[1], flt[2], K, flt[3]) for v in vectors]
             truth, _ = run_pass(cursor, FILTERED_EXACT_SQL, exact_params)
             for strategy in strategies(default_ef):
                 name, sql, factor, ef = strategy
