@@ -93,7 +93,8 @@ make search Q="what is value at risk"
 ```
 
 `make setup` creates the virtual environment, creates `.env` from `.env.example` if it is missing,
-starts MariaDB, loads the schema, ingests the articles and loads the 60 evaluation questions. The
+starts MariaDB, loads the schema, ingests the articles, loads the links between them and the 60
+evaluation questions. The
 first run downloads the Python packages and the embedding model. Running it again skips articles
 that are already loaded. To choose your own database password, copy `.env.example` to `.env` and
 edit it before the first run.
@@ -330,8 +331,9 @@ erDiagram
 ```
 
 Full definition: [sql/01_schema.sql](sql/01_schema.sql), plus an index on `chunks(word_count)` in
-[sql/02_word_count_index.sql](sql/02_word_count_index.sql). `article_links` is defined but not
-loaded yet. `questions` is loaded from [data_quant/questions.csv](data_quant/questions.csv).
+[sql/02_word_count_index.sql](sql/02_word_count_index.sql). `article_links` holds 5,847 links
+between corpus articles, loaded by [quantrag/links.py](quantrag/links.py) from the committed
+snapshot [data_quant/links.jsonl](data_quant/links.jsonl). `questions` is loaded from [data_quant/questions.csv](data_quant/questions.csv).
 
 Splitting articles and chunks into two tables avoids repeating article metadata (title, category,
 URL) across 5,103 chunk rows and keeps article-level deduplication (UNIQUE on title) clean. chunks
