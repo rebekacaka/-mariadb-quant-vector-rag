@@ -20,6 +20,8 @@ is a multiple of 10 (about a tenth of the corpus; fixed before the first measure
 - ``fresh``: no change, the reference.
 - ``delete_direct``: ``DELETE FROM chunks_build`` for those articles, then the articles.
 - ``delete_cascade``: ``DELETE FROM articles_build`` only; the foreign key removes the passages.
+- ``cascade_forced``: as ``delete_cascade``, then ``ALTER TABLE ... FORCE``, which rebuilds the
+  table.
 - ``cascade_rebuilt``: as ``delete_cascade``, then the vector index dropped and added again.
 - ``delete_reinsert``: the passages deleted directly and inserted again: the same rows as
   ``fresh``, through a graph that has seen deletions.
@@ -73,6 +75,7 @@ OTHER_VECTOR_SQL = "SELECT embedding FROM chunks WHERE MOD(article_id, %s) <> 0 
 UPDATE_TO_SQL = "UPDATE chunks_build SET embedding = %s WHERE MOD(article_id, %s) = 0"
 UPDATE_BACK_SQL = ("UPDATE chunks_build b JOIN chunks c ON c.chunk_id = b.chunk_id "
                    "SET b.embedding = c.embedding WHERE MOD(b.article_id, %s) = 0")
+FORCE_SQL = "ALTER TABLE chunks_build FORCE"
 REBUILD_INDEX_SQL = ["ALTER TABLE chunks_build DROP INDEX embedding",
                      "ALTER TABLE chunks_build ADD VECTOR INDEX embedding (embedding) M=6 DISTANCE=COSINE"]
 COUNT_SQL = "SELECT COUNT(*) FROM chunks_build"
@@ -89,6 +92,12 @@ def delete_direct(cursor: Cursor) -> None:
 
 def delete_cascade(cursor: Cursor) -> None:
     cursor.execute(DELETE_ARTICLES_SQL, (EVERY,))
+
+
+def cascade_forced(cursor: Cursor) -> None:
+    delete_cascade(cursor)
+    cursor.connection.commit()
+    cursor.execute(FORCE_SQL)
 
 
 def cascade_rebuilt(cursor: Cursor) -> None:
@@ -115,7 +124,7 @@ def update_and_back(cursor: Cursor) -> None:
 
 CONDITIONS: Dict[str, Optional[Callable[[Cursor], None]]] = {
     "fresh": None, "delete_direct": delete_direct, "delete_cascade": delete_cascade,
-    "cascade_rebuilt": cascade_rebuilt, "delete_reinsert": delete_reinsert,
+    "cascade_forced": cascade_forced, "cascade_rebuilt": cascade_rebuilt, "delete_reinsert": delete_reinsert,
     "update_and_back": update_and_back}
 
 

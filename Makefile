@@ -144,8 +144,6 @@ reproduce: questions
 	$(PY) -m quantrag.join_path $(REPRO)
 	$(PY) -m quantrag.diversity $(REPRO)
 	$(PY) -m quantrag.traps $(REPRO)
-	$(PY) -m quantrag.deletes $(REPRO)
-	$(PY) -m quantrag.concurrency $(REPRO)
 	$(PY) -m quantrag.native_cost $(REPRO)
 
 clean:
