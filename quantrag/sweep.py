@@ -16,20 +16,22 @@ Whether the server was just restarted matters: right after ``docker compose rest
 at ef_search 10 and 20 was lower in the first run than in the later ones. Say which case a result
 comes from.
 
-Writes ``results/sweep.csv`` (columns run, ef_search, recall, median_ms; overwritten on each run)
-and prints each row as it is measured.
+Writes ``results/sweep.csv`` (columns run, ef_search, recall, median_ms), or
+``results/sweep_<run>.csv`` when a run name is given, and prints each row as it is measured.
 
-Usage: .venv/bin/python -m quantrag.sweep
+Usage: .venv/bin/python -m quantrag.sweep [run_name]   (or: make sweep NAME=repro)
 """
 
 import csv
 import os
 import statistics
+import sys
 from typing import Any, Sequence, Tuple
 
 from quantrag.db import connect
 from quantrag.embedding import embed, load_model, to_vector_text
 from quantrag.evaluate import EXACT_SQL, INDEXED_SQL, K, timed_query
+from quantrag.runs import results_path
 from quantrag.search import QUERY_PREFIX
 
 EF_VALUES = [10, 20, 40, 80, 160]
@@ -46,6 +48,8 @@ def chunk_ids(rows: Sequence[Tuple[Any, ...]]) -> set[int]:
 # measures the recall vs latency trade-off as we increase mhnsw_ef_search
 # runs 5 passes across each ef_search value after a warm-up pass so disk cache does not skew times
 def main() -> None:
+    # check the run name before the slow model load, so a typo fails at once
+    out_path = results_path("sweep", sys.argv[1] if len(sys.argv) > 1 else None)
     model = load_model()
     conn = connect()
     cursor = conn.cursor()
@@ -101,7 +105,7 @@ def main() -> None:
     conn.close()
 
     os.makedirs("results", exist_ok=True)
-    with open("results/sweep.csv", "w", encoding="utf-8", newline="") as f:
+    with open(out_path, "w", encoding="utf-8", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=["run", "ef_search", "recall", "median_ms"])
         writer.writeheader()
         writer.writerows(results)

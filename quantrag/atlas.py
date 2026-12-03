@@ -23,15 +23,17 @@ What to learn from the SQL: hybrid search needs no extra service in MariaDB. Two
 candidates with ROW_NUMBER(), UNION ALL stacks the two lists, and GROUP BY adds up the fused
 score. ``1e0`` forces floating-point division; with integers, 1 / (60 + rank) would be 0.
 
-Writes ``results/atlas.csv`` (one row per question and method; overwritten on each run) and
-prints, per category and overall, the verdict counts for both methods and how many questions
-hybrid fixed and broke.
+Writes ``results/atlas.csv`` (one row per question and method), or ``results/atlas_<run>.csv``
+when a run name is given, so a second run does not overwrite the first. Then it prints, per
+category and overall, the verdict counts for both methods and how many questions hybrid fixed and
+broke.
 
-Usage: .venv/bin/python -m quantrag.atlas
+Usage: .venv/bin/python -m quantrag.atlas [run_name]   (or: make atlas NAME=run2)
 """
 
 import csv
 import os
+import sys
 from collections import Counter
 from typing import List
 
@@ -41,6 +43,7 @@ from quantrag.db import connect
 from quantrag.embedding import embed, load_model, to_vector_text
 from quantrag.evaluate import INDEXED_SQL
 from quantrag.metrics import first_position, verdict
+from quantrag.runs import results_path
 from quantrag.search import QUERY_PREFIX
 
 CANDIDATES = 50
@@ -90,6 +93,8 @@ def hybrid_articles(cursor: Cursor, vector: bytes, text: str) -> List[int]:
 
 
 def main() -> None:
+    # check the run name before the slow model load, so a typo fails at once
+    out_path = results_path("atlas", sys.argv[1] if len(sys.argv) > 1 else None)
     model = load_model()
     conn = connect()
     cursor = conn.cursor()
@@ -127,7 +132,7 @@ def main() -> None:
     conn.close()
 
     os.makedirs("results", exist_ok=True)
-    with open("results/atlas.csv", "w", encoding="utf-8", newline="") as f:
+    with open(out_path, "w", encoding="utf-8", newline="") as f:
         fieldnames = ["question_id", "category", "method", "correct_pos", "rival_pos", "verdict"]
         writer = csv.DictWriter(f, fieldnames=fieldnames)
         writer.writeheader()
