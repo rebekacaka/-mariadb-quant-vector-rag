@@ -1,4 +1,4 @@
-.PHONY: setup db schema ingest questions search eval atlas sweep reproduce test clean
+.PHONY: setup db schema ingest questions search eval atlas sweep filters reproduce test clean
 
 VENV = .venv
 PY = $(VENV)/bin/python
@@ -25,6 +25,7 @@ db: .env
 
 schema: db
 	$(SQL) < sql/01_schema.sql
+	$(SQL) < sql/02_word_count_index.sql
 
 ingest: schema $(VENV)
 	$(PY) -m quantrag.ingest
@@ -49,11 +50,17 @@ atlas: db $(VENV)
 sweep: db $(VENV)
 	$(PY) -m quantrag.sweep $(NAME)
 
+# Filtered search, E-3: recall and time of exact / index / oversample per filter, 2 runs:
+# results/filters[_$(NAME)].csv and results/filters_plans[_$(NAME)].csv
+filters: db $(VENV)
+	$(PY) -m quantrag.filters $(NAME)
+
 # Regenerate every core result into *_$(REPRO) files next to the committed ones.
 reproduce: questions
 	$(PY) -m quantrag.evaluate $(REPRO)
 	$(PY) -m quantrag.atlas $(REPRO)
 	$(PY) -m quantrag.sweep $(REPRO)
+	$(PY) -m quantrag.filters $(REPRO)
 
 clean:
 	docker compose down -v
