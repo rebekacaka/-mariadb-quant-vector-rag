@@ -140,8 +140,8 @@ contain only letters, digits, `_` and `-`.
 ### Tests
 
 ```bash
-make test       # 64 unit tests: chunking, metrics, CLI flags, SQL parameter order; no database
-make test-db    # 14 integration tests against the running server
+make test       # 68 unit tests: chunking, metrics, CLI flags, SQL parameter order; no database
+make test-db    # 15 integration tests against the running server
 ```
 
 `make test-db` builds a separate database, `quantrag_test`, from the schema files and 30 real
@@ -330,8 +330,38 @@ It is split into 5,103 chunks of at most about 200 words, each prefixed with `Ti
 ```mermaid
 erDiagram
   articles ||--o{ chunks : "is split into"
-  articles ||--o{ article_links : "links from and to"
+  articles ||--o{ article_links : "links from"
+  articles ||--o{ article_links : "is linked to"
   articles ||--o{ questions : "is the answer to"
+  articles |o--o{ questions : "is the rival in"
+  articles {
+    INT article_id PK
+    VARCHAR(255) title UK
+    VARCHAR(64) category "one of six themes"
+    VARCHAR(512) url
+  }
+  chunks {
+    INT chunk_id PK
+    INT article_id FK "ON DELETE CASCADE"
+    VARCHAR(255) section
+    INT word_count "B-tree index"
+    TEXT chunk_text "FULLTEXT index"
+    INT chunk_index "unique per article"
+    VECTOR(384) embedding "VECTOR INDEX M=6 DISTANCE=COSINE"
+  }
+  article_links {
+    INT from_article_id PK, FK "ON DELETE CASCADE"
+    INT to_article_id PK, FK "ON DELETE CASCADE"
+  }
+  questions {
+    INT question_id PK
+    VARCHAR(500) question_text UK
+    VARCHAR(32) category
+    INT correct_article_id FK "ON DELETE RESTRICT"
+    INT rival_article_id FK "NULL, ON DELETE SET NULL"
+    VARCHAR(512) source_url
+    VARCHAR(16) wording
+  }
 ```
 
 Full definition: [sql/01_schema.sql](sql/01_schema.sql), plus an index on `chunks(word_count)` in
@@ -355,8 +385,8 @@ that insert and delete chunks.
 
 ## Design decisions
 
-Each choice, why we made it, and what it costs. The full record, with the alternatives we rejected,
-is our decision log; the measured evidence is in `results/`.
+Each choice, why we made it, and what it costs. Where a cost was measured, the last column links
+the results file it comes from.
 
 | Decision | Choice | Why | Cost, and evidence |
 |---|---|---|---|
@@ -517,7 +547,7 @@ links include those in Wikipedia's navigation boxes, not only in the prose, and 
 Top 10 passages for the 60 questions. The exact search uses `IGNORE INDEX (embedding)`. Times are
 medians of the database query only, after a warm-up pass, without embedding the question.
 
-| | Run A | Run B |
+| | [results/run3.csv](results/run3.csv) | [results/run4.csv](results/run4.csv) |
 |---|---|---|
 | Recall@10 of the index against the exact result | 0.905 | 0.905 |
 | Index search, median | 0.83 ms | 0.64 ms |
@@ -526,6 +556,14 @@ medians of the database query only, after a warm-up pass, without embedding the 
 
 The index was about 9 to 10 times faster and returned about 90% of the exact top 10 **on this
 build**. Over 20 other builds, the same measurement ranged from 0.870 to 0.955 (next section).
+Each column is one `make eval NAME=...` run, one row per question.
+
+Two earlier runs, [results/run1.csv](results/run1.csv) and [results/run2.csv](results/run2.csv),
+gave the same recall and hit rates, but their exact search took a median of 689 and 701 ms. Back
+then the evaluation passed the question vector as text, inside `VEC_FromText(%s)` in the statement,
+which makes the exact scan about 100 times slower ([Query traps](#5-query-traps) measures it). We
+keep those files as a record and do not use their times; the evaluation now converts the vector
+once and binds it as binary.
 
 ### 4. Every index build is a different graph
 
