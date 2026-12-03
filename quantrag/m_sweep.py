@@ -12,9 +12,9 @@ build per ``M`` would mix the effect of ``M`` with the luck of the build. So eac
 chosen ``M``, then ``INSERT ... SELECT * FROM chunks`` over a new connection. The real ``chunks``
 table (``M=6``) is never altered, so nothing has to be restored afterwards.
 
-We chose this over the original plan (alter ``chunks`` for each ``M`` and restore ``M=6`` at the
-end, one build each), because E-13 showed one build per setting cannot separate ``M`` from build
-noise, at the cost of copying the 5,103 rows once per build (ADR-19).
+We chose this over altering ``chunks`` for each ``M`` and restoring ``M=6`` at the end (one build
+each), because E-13 (``quantrag.builds``) showed one build per setting cannot separate ``M`` from
+build noise, at the cost of copying the 5,103 rows once per build.
 
 Per build: the insert time with the index (``load_s``), the size of the HNSW tablespace, and, for
 ``mhnsw_ef_search`` 10, 20, 40 and 80, recall@10 against the exact top 10, hit@5, and the median

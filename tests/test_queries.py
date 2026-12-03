@@ -58,7 +58,7 @@ def test_oversample_needs_at_least_k_candidates() -> None:
 
 
 def test_no_statement_rounds_the_sort_key() -> None:
-    # ROUND() in ORDER BY switches the vector index off (finding F19)
+    # ROUND() in ORDER BY switches the vector index off (README, "Query traps")
     for sql in [VECTOR_SQL, FILTERED_INDEX_SQL, FILTERED_OVERSAMPLE_SQL, HYBRID_SEARCH_SQL,
                 DIVERSE_SQL]:
         assert "ROUND" not in sql.upper()

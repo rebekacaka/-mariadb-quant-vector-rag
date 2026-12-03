@@ -19,7 +19,7 @@ the SQL client with a stored vector in ``@q`` (``sql/examples.sql`` shows the sa
   index (N = k x oversample factor) in a derived table, then filter those. A selective filter can
   leave fewer than k rows, or miss true neighbours that were not among the N.
 
-A trap worth knowing (README, finding F19): the vector index serves ``ORDER BY`` only when the sort
+A trap worth knowing (README, "Query traps"): the vector index serves ``ORDER BY`` only when the sort
 key is the bare distance function. ``ORDER BY ROUND(VEC_DISTANCE_COSINE(...), 3)`` (or an alias of
 it) turns the plan into a full scan and sort. Round in the ``SELECT`` list, never in the sort key.
 - ``HYBRID_SEARCH_SQL``: vector and ``FULLTEXT`` rankings merged by reciprocal rank fusion inside
@@ -147,7 +147,7 @@ ORDER BY fused.rrf DESC, fused.chunk_id
 LIMIT %s
 """
 
-# one passage per article among the DIVERSE_CANDIDATES nearest chunks (doc 05 §5); the window
+# one passage per article among the DIVERSE_CANDIDATES nearest chunks; the window
 # function runs on those 50 rows only, the derived table keeps the vector index (EXPLAIN checked)
 DIVERSE_SQL = """
 SELECT a.title, ranked.section, ranked.distance, ranked.chunk_text, ranked.chunk_id
@@ -182,10 +182,10 @@ WHERE (%s IS NULL OR a.category = %s)
                              WHERE s.title = %s AND l.to_article_id = c.article_id))
 """
 
-# chunks the diverse mode chooses from; fixed before E-4 was run (doc 05 §5)
+# chunks the diverse mode chooses from; fixed before E-4 (quantrag.diversity) was run
 DIVERSE_CANDIDATES = 50
 
-# oversample factor of the "auto" strategy: 5 x 20 = 100 candidates from the index (doc 05 §3.4)
+# oversample factor of the oversample strategy: 5 x 20 = 100 candidates from the index
 DEFAULT_OVERSAMPLE = 20
 
 

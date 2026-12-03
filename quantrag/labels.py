@@ -1,6 +1,6 @@
 """Decide which rows of ``data_quant/questions.csv`` are loaded, from the label review outcome.
 
-During the label review (T-2) a team member checks every question by hand and records the outcome
+During the label review a team member checks every question by hand and records the outcome
 in a ``review`` column: ``ok``, ``changed`` or ``removed``. Rows are marked, never deleted, so the
 file keeps a record of every question that was ever asked and why it was dropped. This module
 holds the one rule that turns that record into the evaluation set: a row marked ``removed`` is not

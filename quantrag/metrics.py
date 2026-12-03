@@ -70,7 +70,7 @@ def one_per_article(article_ids: Sequence[int]) -> List[int]:
 
 
 def sign_test(fixed: int, broke: int) -> float:
-    """Two-sided exact sign test p-value for ``fixed`` vs ``broke`` paired changes (doc 06 §3.7).
+    """Two-sided exact sign test p-value for ``fixed`` vs ``broke`` paired changes.
 
     Under the null hypothesis a changed question is equally likely to be fixed or broken, so the
     smaller count follows Binomial(n, 1/2) with n = fixed + broke. Ties (unchanged questions) are

@@ -1,4 +1,4 @@
--- Index on chunks(word_count), for the length filter of filtered search (T-4, doc 03 section 7).
+-- Index on chunks(word_count), for the length filter of filtered search (``--min-words``).
 --
 -- It is a separate file, not a change to 01_schema.sql, because the chunks table already exists in
 -- loaded databases and CREATE TABLE IF NOT EXISTS would not add it there. CREATE INDEX IF NOT

@@ -1,8 +1,9 @@
-"""Experiment E-7: is the lower recall right after a server restart (finding F17) a cache effect?
+"""Experiment E-7: is the lower recall right after a server restart a cache effect?
 
 MariaDB keeps the HNSW graph of a vector index in an in-memory cache of at most
 ``mhnsw_max_cache_size`` bytes (16 MiB by default; our index is 13.6 MB on disk). Earlier we saw
-recall@10 at ``mhnsw_ef_search`` 10 drop from 0.870 to 0.828 in the first pass after a restart. If
+recall@10 at ``mhnsw_ef_search`` 10 drop from 0.870 to 0.828 in the first pass after a restart
+(``results/sweep_c_restart.csv``: run 1 against runs 2 to 5). If
 the cache causes it, how the cache was filled should change recall, which a search engine should
 not do. Three conditions, each starting from a fresh ``docker compose restart db``:
 
@@ -14,7 +15,8 @@ not do. Three conditions, each starting from a fresh ``docker compose restart db
 
 A pass is the 60 questions; its recall@10 is measured against the exact top 10 (``IGNORE INDEX``,
 which does not use the cache), computed once before the first restart. ``RUNS`` runs. The
-prediction was written down before the first run (findings log, F30).
+prediction was written down before the first run; the README section "Every index build is a
+different graph" states it with the result.
 
 The script restarts the database container, so it needs Docker and must not run while something
 else uses the database. The data is not changed.

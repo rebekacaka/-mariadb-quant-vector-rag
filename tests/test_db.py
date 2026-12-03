@@ -75,7 +75,7 @@ INSERT_LINK_SQL = "INSERT INTO article_links (from_article_id, to_article_id) VA
 TITLE_CATEGORY_SQL = "SELECT title, category FROM articles"
 CHUNK_TITLE_SQL = "SELECT c.chunk_id, a.title FROM chunks c JOIN articles a ON a.article_id = c.article_id"
 SET_EF_SQL = "SET SESSION mhnsw_ef_search = %s"
-# the trap of finding F19: the same search with the distance rounded in the sort key
+# the trap in README "Query traps": the same search with the distance rounded in the sort key
 ROUNDED_SORT_SQL = """
 SELECT chunk_id, ROUND(VEC_DISTANCE_COSINE(embedding, %s), 3) AS distance
 FROM chunks ORDER BY distance LIMIT %s
@@ -193,7 +193,7 @@ def test_filtered_search_returns_only_admitted_rows(cursor: Cursor) -> None:
     assert len(rows) == 5
     assert all(theme[r[0]] == "risk" for r in rows)
     cursor.execute(FILTERED_EXACT_SQL, filtered_params(vector, "risk", 100, 5))
-    assert [r[4] for r in cursor.fetchall()] == [r[4] for r in rows]   # finding F21: same rows
+    assert [r[4] for r in cursor.fetchall()] == [r[4] for r in rows]   # same rows as the exact scan
 
 
 def test_linked_from_keeps_only_linked_articles(cursor: Cursor) -> None:

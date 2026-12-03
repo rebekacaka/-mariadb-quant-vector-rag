@@ -42,12 +42,12 @@ def test_reference_sections_are_skipped() -> None:
     assert len(chunks) == 1
     assert "cited book" not in chunks[0]["text"]
 
-# one or two short lines are not a formula, but they still end the paragraph (finding F1's fix)
+# one or two short lines are not a formula, but they still end the paragraph
 def test_short_run_keeps_a_paragraph_break() -> None:
     assert clean_formulas("First line\nx\nSecond line") == "First line\n\nSecond line"
 
 
-# a heading that comes back later in the article starts a new group (finding F6)
+# a heading that comes back later in the article starts a new group
 def test_reappearing_heading_is_a_separate_group() -> None:
     text = "== A ==\nOne.\n\n== B ==\nTwo.\n\n== A ==\nThree."
     sections = [chunk["section"] for chunk in chunk_article("T", text, 200)]

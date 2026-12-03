@@ -1,6 +1,6 @@
 """Experiment E-4: does showing one passage per article (``--mode diverse``) find more answers?
 
-The worry behind the diverse mode (doc 05 §5): long articles have many chunks, so the 5 nearest
+The worry behind the diverse mode: long articles have many chunks, so the 5 nearest
 passages can all come from one or two articles and push the correct article out of the list. The
 diverse mode keeps only each article's best passage among the 50 nearest (``queries.DIVERSE_SQL``),
 so its top 5 always names 5 articles.

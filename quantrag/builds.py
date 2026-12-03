@@ -2,7 +2,7 @@
 
 MariaDB builds its HNSW vector index as rows are inserted, linking each new vector into a layered
 graph. Two loads of exactly the same rows can produce different graphs, and an approximate search
-through them can then return different neighbours. We found this by accident (finding F22):
+through them can then return different neighbours. We found this by accident (README, "Every index build is a different graph"):
 adding an ordinary index rebuilt the table and recall@10 moved from 0.905 to 0.978. Every reader
 who runs ``make setup`` builds a graph of their own, so a recall figure from our machine is one
 sample, not a property of the feature.

@@ -10,7 +10,7 @@ written.
 The old questions are removed with DELETE, not TRUNCATE, in the same transaction as the inserts:
 TRUNCATE commits on its own, so a failed insert after it would leave the table empty.
 
-Rows that the label review (T-2) marked ``review=removed`` are skipped (``quantrag.labels``) and
+Rows that the label review marked ``review=removed`` are skipped (``quantrag.labels``) and
 counted in the output, so the evaluation set is exactly the reviewed questions that were kept.
 DELETE does not reset AUTO_INCREMENT, so ``question_id`` values change after a reload: compare
 runs by question text, not by id.

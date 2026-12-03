@@ -1,4 +1,4 @@
-"""Parse and check the command line of ``python -m quantrag.search`` (the CLI contract, doc 05 §6).
+"""Parse and check the command line of ``python -m quantrag.search`` (flags listed in the README, "Ask one question").
 
 Kept apart from ``quantrag.search`` so that every rule about flags can be unit tested without a
 database or the embedding model (``tests/test_search_args.py``). What it enforces:
