@@ -3,9 +3,11 @@
 Unit tests check the Python around the database; these check what only the database can show:
 that the statements in ``quantrag.queries`` use the HNSW vector index (or, for the known trap, do
 not), that the foreign keys protect the ground truth, that a rollback leaves nothing behind, and
-that MariaDB enforces the vector dimension and stores a vector bound as raw bytes unchanged. An
-article that still has passages cannot be deleted (no cascade past the vector index, see
-``sql/01_schema.sql``). Two more check that the application user the project
+that MariaDB enforces the vector dimension and stores a vector bound as raw bytes unchanged. Two
+extra connections check what one session's vector search sees of another's work: never its
+uncommitted passages or deletes, and under REPEATABLE READ not even passages committed after its
+snapshot began. An article that still has passages cannot be deleted (no cascade past the
+vector index, see ``sql/01_schema.sql``). Two more check that the application user the project
 connects as (``quantrag.app_user``) cannot change a server setting or read the server's user table.
 
 Plans are chosen by cost, and some depend on the size of the tables: on these 30 rows a join of
@@ -325,3 +327,109 @@ def test_the_application_user_cannot_read_the_server_user_table(cursor: Cursor) 
         cursor.execute(SERVER_USERS_SQL)
     assert error.value.args[0] == 1142        # SELECT command denied for table user
 
+
+# --- two sessions: what one session's vector search sees of another's uncommitted work ------------
+# The vector index is shared by every session, but its rows are InnoDB rows, so a search should see
+# exactly what the session's isolation level allows: never another session's uncommitted passages,
+# and under REPEATABLE READ (InnoDB's default) not even passages committed after its snapshot began.
+
+SET_ISOLATION_SQL = {"REPEATABLE READ": "SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ",
+                     "READ COMMITTED": "SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED",
+                     "READ UNCOMMITTED": "SET SESSION TRANSACTION ISOLATION LEVEL READ UNCOMMITTED"}
+LOCK_WAIT_SQL = "SET SESSION innodb_lock_wait_timeout = 3"     # a blocked read fails, never hangs
+NEW_ARTICLE_ID = 98
+
+
+@pytest.fixture()
+def sessions(conn: Connection) -> Iterator[Tuple[Connection, Connection]]:
+    """A writer and a reader, two more connections to the test database; the writer's work is
+    removed afterwards whatever the test did."""
+    pair = (connect(), connect())
+    for session in pair:
+        session.select_db("quantrag_test")
+        with session.cursor() as cur:
+            cur.execute(LOCK_WAIT_SQL)
+    try:
+        yield pair
+    finally:
+        for session in pair:
+            session.rollback()
+        writer = pair[0]
+        with writer.cursor() as cur:
+            cur.execute(DELETE_PASSAGES_OF_SQL, (NEW_ARTICLE_ID,))
+            cur.execute(DELETE_ARTICLE_SQL, (NEW_ARTICLE_ID,))
+        writer.commit()
+        for session in pair:
+            session.close()
+
+
+def insert_copy(writer: Connection, vector: bytes) -> None:
+    """In the writer's open transaction: a new article with one passage whose vector is ``vector``."""
+    writer.begin()
+    with writer.cursor() as cur:
+        cur.execute(INSERT_ARTICLE_SQL, (NEW_ARTICLE_ID, "Uncommitted article", "risk",
+                                         "https://example.org"))
+        cur.execute(INSERT_CHUNKS_BINARY_SQL, (NEW_ARTICLE_ID, "Introduction", 3, "Uncommitted copy",
+                                               0, vector))
+
+
+def found_titles(reader: Connection, vector: bytes) -> List[str]:
+    with reader.cursor() as cur:
+        assert uses_vector_index(plan(cur, VECTOR_SQL, vector_params(vector, 5)))
+        cur.execute(VECTOR_SQL, vector_params(vector, 5))
+        titles = [r[0] for r in cur.fetchall()]
+    assert len(titles) == 5                   # an empty answer must not pass as "not found"
+    return titles
+
+
+def query_vector(conn: Connection) -> bytes:
+    with conn.cursor() as cur:
+        vector, _ = stored_vector(cur, "Value at risk")
+    return vector
+
+
+@pytest.mark.parametrize("level", ["REPEATABLE READ", "READ COMMITTED"])
+def test_another_sessions_uncommitted_passage_is_not_found(
+        conn: Connection, sessions: Tuple[Connection, Connection], level: str) -> None:
+    writer, reader = sessions
+    vector = query_vector(conn)
+    with reader.cursor() as cur:
+        cur.execute(SET_ISOLATION_SQL[level])
+    insert_copy(writer, vector)                       # the nearest possible passage, not committed
+    assert "Uncommitted article" not in found_titles(reader, vector)
+    reader.commit()
+    writer.commit()
+    assert found_titles(reader, vector)[:2].count("Uncommitted article") == 1
+
+
+def test_a_repeatable_read_snapshot_hides_a_passage_committed_later(
+        conn: Connection, sessions: Tuple[Connection, Connection]) -> None:
+    writer, reader = sessions
+    vector = query_vector(conn)
+    with reader.cursor() as cur:
+        cur.execute(SET_ISOLATION_SQL["REPEATABLE READ"])
+    reader.begin()
+    before = found_titles(reader, vector)             # the snapshot starts at this first read
+    insert_copy(writer, vector)
+    writer.commit()
+    assert found_titles(reader, vector) == before     # same transaction: same answer
+    reader.commit()
+    # a new snapshot sees the row. Checked by a count, not the index: on this 31-row table, a
+    # passage committed while a REPEATABLE READ reader had the graph open can stay missing from
+    # index searches until FLUSH TABLES; on the full corpus every one was found
+    # (make concurrency, results/concurrency.csv)
+    with reader.cursor() as cur:
+        cur.execute(COUNT_CHUNKS_OF_SQL, (NEW_ARTICLE_ID,))
+        assert cur.fetchone() == (1,)
+
+
+def test_another_sessions_uncommitted_delete_still_finds_the_passages(
+        conn: Connection, sessions: Tuple[Connection, Connection]) -> None:
+    writer, reader = sessions
+    vector = query_vector(conn)
+    writer.begin()
+    with writer.cursor() as cur:
+        cur.execute(DELETE_PASSAGES_OF_SQL, (2,))     # Value at risk: its passages, then itself
+        cur.execute(DELETE_ARTICLE_SQL, (2,))
+    assert "Value at risk" in found_titles(reader, vector)
+    writer.rollback()
