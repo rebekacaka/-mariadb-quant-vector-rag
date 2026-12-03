@@ -1,0 +1,55 @@
+run,part,setting,shape,median_ms,recall,rows_read,per_row_us
+1,join_width,20,chunks only,0.067,0.9767,10,
+1,join_width,20,join articles,2.19,1.0,10,
+1,join_width,200,chunks only,0.317,0.9983,10,
+1,join_width,200,join articles,2.162,1.0,10,
+1,join_width,1000,chunks only,0.822,1.0,10,
+1,join_width,1000,join articles,2.152,1.0,10,
+1,join_width,2000,chunks only,1.231,1.0,10,
+1,join_width,2000,join articles,2.172,1.0,10,
+1,join_width,4000,chunks only,1.905,1.0,10,
+1,join_width,4000,join articles,2.214,1.0,10,
+1,join_width,5103,chunks only,2.229,1.0,10,
+1,join_width,5103,join articles,2.186,1.0,10,
+1,join_width,10000,chunks only,2.115,1.0,10,
+1,join_width,10000,join articles,2.194,1.0,10,
+1,conversion,1000,BENCHMARK VEC_FromText,93.551,,,93.55
+1,conversion,500,text in VEC_FromText,48.513,,500,95.26
+1,conversion,500,bytes converted once,0.882,,500,
+1,conversion,1000,text in VEC_FromText,107.334,,1000,106.08
+1,conversion,1000,bytes converted once,1.249,,1000,
+1,conversion,2000,text in VEC_FromText,216.508,,2000,107.27
+1,conversion,2000,bytes converted once,1.965,,2000,
+1,conversion,3000,text in VEC_FromText,323.66,,3000,106.84
+1,conversion,3000,bytes converted once,3.13,,3000,
+1,conversion,4000,text in VEC_FromText,414.694,,4000,102.75
+1,conversion,4000,bytes converted once,3.712,,4000,
+1,conversion,5103,text in VEC_FromText,552.208,,5103,107.27
+1,conversion,5103,bytes converted once,4.787,,5103,
+2,join_width,20,chunks only,0.061,0.9767,10,
+2,join_width,20,join articles,2.268,1.0,10,
+2,join_width,200,chunks only,0.277,0.9983,10,
+2,join_width,200,join articles,2.27,1.0,10,
+2,join_width,1000,chunks only,0.814,1.0,10,
+2,join_width,1000,join articles,2.238,1.0,10,
+2,join_width,2000,chunks only,1.237,1.0,10,
+2,join_width,2000,join articles,2.2,1.0,10,
+2,join_width,4000,chunks only,1.892,1.0,10,
+2,join_width,4000,join articles,2.238,1.0,10,
+2,join_width,5103,chunks only,2.2,1.0,10,
+2,join_width,5103,join articles,2.231,1.0,10,
+2,join_width,10000,chunks only,2.245,1.0,10,
+2,join_width,10000,join articles,2.301,1.0,10,
+2,conversion,1000,BENCHMARK VEC_FromText,111.688,,,111.69
+2,conversion,500,text in VEC_FromText,50.321,,500,98.49
+2,conversion,500,bytes converted once,1.074,,500,
+2,conversion,1000,text in VEC_FromText,110.953,,1000,109.64
+2,conversion,1000,bytes converted once,1.315,,1000,
+2,conversion,2000,text in VEC_FromText,219.084,,2000,108.45
+2,conversion,2000,bytes converted once,2.181,,2000,
+2,conversion,3000,text in VEC_FromText,288.513,,3000,95.18
+2,conversion,3000,bytes converted once,2.959,,3000,
+2,conversion,4000,text in VEC_FromText,387.428,,4000,95.93
+2,conversion,4000,bytes converted once,3.72,,4000,
+2,conversion,5103,text in VEC_FromText,556.232,,5103,107.69
+2,conversion,5103,bytes converted once,6.679,,5103,

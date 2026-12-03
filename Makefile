@@ -1,4 +1,4 @@
-.PHONY: setup setup-sql db user schema ingest links questions search eval atlas sweep filters builds m-sweep diversity join-path traps restart-effect native-cost deletes concurrency examples charts check-numbers reproduce test test-db clean
+.PHONY: setup setup-sql db user schema ingest links questions search eval atlas sweep filters builds m-sweep diversity join-path traps restart-effect native-cost deletes concurrency mechanisms examples charts check-numbers reproduce test test-db clean
 
 VENV = .venv
 PY = $(VENV)/bin/python
@@ -129,6 +129,11 @@ deletes: db $(VENV)
 # isolation level of the reader, 3 builds per condition, 2 runs: results/concurrency[_$(NAME)].csv
 concurrency: db $(VENV)
 	$(PY) -m quantrag.concurrency $(NAME)
+
+# Why the join is exact and why VEC_FromText in ORDER BY is slow: ANALYZE across ef_search, and
+# conversion cost vs rows scanned, 2 runs: results/mechanisms[_$(NAME)].csv
+mechanisms: db $(VENV)
+	$(PY) -m quantrag.mechanisms $(NAME)
 
 # The README tutorial as one script (no Python needed); output kept in results/examples.txt
 examples: db
