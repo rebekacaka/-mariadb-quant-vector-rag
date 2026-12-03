@@ -1,4 +1,4 @@
-.PHONY: setup db schema ingest links questions search eval atlas sweep filters builds m-sweep diversity join-path traps native-cost examples charts reproduce test test-db clean
+.PHONY: setup db schema ingest links questions search eval atlas sweep filters builds m-sweep diversity join-path traps restart-effect native-cost examples charts reproduce test test-db clean
 
 VENV = .venv
 PY = $(VENV)/bin/python
@@ -68,6 +68,12 @@ builds: db $(VENV)
 # of converting the query vector inside the statement, 2 runs: results/traps[_$(NAME)].csv
 traps: db $(VENV)
 	$(PY) -m quantrag.traps $(NAME)
+
+# Restart effect, E-7: recall in consecutive passes after `docker compose restart db`, plain, after
+# a wide warm-up, and with the smallest mhnsw_max_cache_size, 2 runs: results/restart_effect[_$(NAME)].csv
+# Restarts the database container 6 times; the data is not changed.
+restart-effect: db $(VENV)
+	$(PY) -m quantrag.restart_effect $(NAME)
 
 # HNSW M sweep, E-5: M = 6, 16, 32, 5 fresh scratch builds each per run, 2 runs:
 # results/m_sweep[_$(NAME)].csv. The chunks table is not modified.
