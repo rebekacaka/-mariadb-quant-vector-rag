@@ -1,4 +1,4 @@
-.PHONY: setup db schema ingest questions search eval atlas sweep filters builds m-sweep join-path native-cost examples reproduce test clean
+.PHONY: setup db schema ingest questions search eval atlas sweep filters builds m-sweep diversity join-path native-cost examples reproduce test clean
 
 VENV = .venv
 PY = $(VENV)/bin/python
@@ -65,6 +65,11 @@ builds: db $(VENV)
 m-sweep: db $(VENV)
 	$(PY) -m quantrag.m_sweep $(NAME)
 
+# One passage per article vs plain top 5, E-4: hit@5, verdicts, fixed/broke + sign test, 2 runs:
+# results/diversity[_$(NAME)].csv
+diversity: db $(VENV)
+	$(PY) -m quantrag.diversity $(NAME)
+
 # Same index, two statement shapes, E-14: recall and time of chunks-only vs join across
 # mhnsw_ef_search, 2 runs: results/join_path[_$(NAME)].csv
 join-path: db $(VENV)
@@ -87,6 +92,7 @@ reproduce: questions
 	$(PY) -m quantrag.sweep $(REPRO)
 	$(PY) -m quantrag.filters $(REPRO)
 	$(PY) -m quantrag.join_path $(REPRO)
+	$(PY) -m quantrag.diversity $(REPRO)
 	$(PY) -m quantrag.native_cost $(REPRO)
 
 clean:

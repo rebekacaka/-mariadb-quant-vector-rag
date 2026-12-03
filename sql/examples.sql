@@ -126,3 +126,18 @@ LIMIT 5;
 SELECT @@innodb_ft_min_token_size AS min_token_size,
        (SELECT COUNT(*) FROM chunks WHERE MATCH(chunk_text) AGAINST ('IV')) AS match_finds,
        (SELECT COUNT(*) FROM chunks WHERE chunk_text LIKE BINARY '% IV %') AS text_contains;
+
+
+-- Step 10. One passage per article. The 50 nearest chunks come from the index in a derived table;
+-- ROW_NUMBER() numbers the chunks of each article by distance, and only each article's best is
+-- kept. Step 2 listed three passages of one article; this lists five different articles.
+SELECT a.title, ranked.section, ROUND(ranked.distance, 3) AS distance
+FROM (
+    SELECT n.*, ROW_NUMBER() OVER (PARTITION BY n.article_id ORDER BY n.distance, n.chunk_id) AS rn
+    FROM (SELECT chunk_id, article_id, section, VEC_DISTANCE_COSINE(embedding, @q) AS distance
+          FROM chunks ORDER BY distance LIMIT 50) AS n
+) AS ranked
+JOIN articles a ON a.article_id = ranked.article_id
+WHERE ranked.rn = 1
+ORDER BY ranked.distance, ranked.chunk_id
+LIMIT 5;

@@ -184,3 +184,25 @@ SELECT @@innodb_ft_min_token_size AS min_token_size,
 +----------------+-------------+---------------+
 |              3 |           0 |             1 |
 +----------------+-------------+---------------+
+--------------
+SELECT a.title, ranked.section, ROUND(ranked.distance, 3) AS distance
+FROM (
+    SELECT n.*, ROW_NUMBER() OVER (PARTITION BY n.article_id ORDER BY n.distance, n.chunk_id) AS rn
+    FROM (SELECT chunk_id, article_id, section, VEC_DISTANCE_COSINE(embedding, @q) AS distance
+          FROM chunks ORDER BY distance LIMIT 50) AS n
+) AS ranked
+JOIN articles a ON a.article_id = ranked.article_id
+WHERE ranked.rn = 1
+ORDER BY ranked.distance, ranked.chunk_id
+LIMIT 5
+--------------
+
++-----------------------+----------------------------------------------+----------+
+| title                 | section                                      | distance |
++-----------------------+----------------------------------------------+----------+
+| Implied volatility    | Introduction                                 |    0.000 |
+| Volatility smile      | Implied volatility and historical volatility |    0.144 |
+| Volatility (finance)  | Volatility terminology                       |    0.153 |
+| Black–Scholes model   | The volatility smile                         |    0.165 |
+| Option (finance)      | Stochastic volatility models                 |    0.211 |
++-----------------------+----------------------------------------------+----------+
