@@ -21,7 +21,9 @@ Developed against **MariaDB 11.8.9** (Docker image `mariadb:11.8`), Python 3.12,
   true top 5. ([filtered search](#2-filtered-search-in-one-statement))
 - **A recall figure describes one index build.** Twenty fresh builds of the same 5,103 vectors gave
   recall@10 from 0.870 to 0.955 at the default `mhnsw_ef_search` of 20. ([index builds](#4-every-index-build-is-a-different-graph))
-- **`ROUND()` in `ORDER BY` silently switches the vector index off**; a join does not.
+- **Five natural ways of writing the search silently switch the vector index off**, among them
+  `ROUND()` in `ORDER BY`, a Euclidean distance on a cosine index and a missing `LIMIT`; a join
+  does not.
   ([query traps](#5-query-traps))
 - Adding keyword search to vector search **fixed 5 questions and broke 3**: no clear overall gain.
   The question labels have not yet been reviewed by a second person.
@@ -107,7 +109,7 @@ make reproduce
 
 It reloads the questions and writes `results/repro.csv`, `results/atlas_repro.csv`,
 `results/sweep_repro.csv`, `results/filters_repro.csv`, `results/join_path_repro.csv`,
-`results/diversity_repro.csv` and `results/native_cost_repro.csv` next to the committed files, so
+`results/diversity_repro.csv`, `results/traps_repro.csv` and `results/native_cost_repro.csv` next to the committed files, so
 you can compare them without overwriting anything. Index-dependent numbers (recall, hit rates, verdicts)
 will differ a little from ours, because your index is a different build: expect them inside the
 ranges in [Every index build is a different graph](#4-every-index-build-is-a-different-graph).
@@ -126,6 +128,7 @@ Each experiment also has its own target:
 | `make m-sweep` | `results/m_sweep.csv` | recall, time, insert cost and size for HNSW `M` 6, 16, 32, 10 scratch builds each |
 | `make diversity` | `results/diversity.csv` | plain top 5 vs one passage per article: hit@5, verdicts, fixed/broke, 2 runs |
 | `make charts` | `img/*.png` | redraws the four charts below from the committed `results/*.csv` |
+| `make traps` | `results/traps.csv` | which ways of writing the search lose the index, and the cost of a vector passed as text, 2 runs |
 | `make native-cost` | `results/native_cost.csv` | insert time with and without the vector index, index size, embedding vs search time, 2 runs |
 
 Without `NAME`, the experiment targets write the files without a suffix. A run name may
@@ -551,10 +554,26 @@ Raw data: [results/builds.csv](results/builds.csv).
 
 ### 5. Query traps
 
-**`ROUND()` in the sort key switches the vector index off** (tutorial step 4). With
-`ROUND(VEC_DISTANCE_COSINE(...), 3) AS distance ... ORDER BY distance`, the plan is a full scan and
-sort, also on `chunks` alone; with the bare function in `ORDER BY` the index is used, with or without
-a join or a `WHERE`. Our first notes blamed the join; isolating the cases showed it was the rounding.
+**Several natural ways of writing the search silently lose the index.** They still return correct
+rows, by comparing every row and sorting, so the mistake does not show in the results. Experiment
+E-8 ([quantrag/traps.py](quantrag/traps.py), `make traps`, `EXPLAIN` on `chunks` alone, 2 runs,
+same plans):
+
+| `ORDER BY` ... | Vector index used |
+|---|---|
+| `VEC_DISTANCE_COSINE(embedding, ?) LIMIT 10` | yes |
+| `VEC_DISTANCE(embedding, ?) LIMIT 10` (takes the index's own metric) | yes |
+| `VEC_DISTANCE_COSINE(?, embedding) LIMIT 10` (arguments swapped) | yes |
+| `ROUND(VEC_DISTANCE_COSINE(embedding, ?), 3) LIMIT 10` | **no** |
+| `VEC_DISTANCE_EUCLIDEAN(embedding, ?) LIMIT 10` on a cosine index | **no** |
+| `1 - VEC_DISTANCE_COSINE(embedding, ?) DESC LIMIT 10` (a similarity) | **no** |
+| `VEC_DISTANCE_COSINE(embedding, ?) DESC LIMIT 10` (farthest first) | **no** |
+| `VEC_DISTANCE_COSINE(embedding, ?)` without `LIMIT` | **no** |
+
+Raw data: [results/traps.csv](results/traps.csv). The rounding trap is the easiest to fall into:
+rounding for display in the select list is fine, but an alias of a rounded value used in
+`ORDER BY` is the rounded value (tutorial step 4). Our first notes blamed the join; isolating the
+cases showed it was the rounding.
 
 **A join that sorts by distance takes a slower path that is exact.** Experiment E-14
 ([quantrag/join_path.py](quantrag/join_path.py), `make join-path`, 2 runs with identical recall):
@@ -574,10 +593,12 @@ join form trades about 2.5 ms for exact results, which is also why filtered sear
 (section 2) loses nothing.
 
 **Converting the query vector inside `ORDER BY` made the exact search about 100 times slower.**
-With `VEC_FromText(?)` in the statement, the exact search took a median of 691.6 ms; passing an
-already converted binary vector took 6.9 ms, with the same results (10 questions, one pass). We
-suspect the text is converted again for every row, but have not proven it. The evaluation therefore
-converts each question once.
+With `VEC_FromText(?)` in the statement, the exact search took a median of 656 and 658 ms in two
+runs; binding a vector converted once beforehand took 6.7 ms (E-8, 10 questions,
+[results/traps.csv](results/traps.csv)). The index search barely notices (0.82 to 0.88 ms against
+0.40 to 0.66 ms), because it computes few distances. We suspect the text is converted again for
+every row compared, but have not proven it. Every timed statement in this project therefore binds a
+vector converted once.
 
 ### 6. One passage per article finds two more answers, not significantly
 
