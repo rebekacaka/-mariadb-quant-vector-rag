@@ -1,4 +1,4 @@
-.PHONY: setup db schema ingest questions search eval atlas sweep filters builds join-path native-cost examples reproduce test clean
+.PHONY: setup db schema ingest questions search eval atlas sweep filters builds m-sweep join-path native-cost examples reproduce test clean
 
 VENV = .venv
 PY = $(VENV)/bin/python
@@ -59,6 +59,11 @@ filters: db $(VENV)
 # results/builds[_$(NAME)].csv. The chunks table is not modified.
 builds: db $(VENV)
 	$(PY) -m quantrag.builds $(NAME)
+
+# HNSW M sweep, E-5: M = 6, 16, 32, 5 fresh scratch builds each per run, 2 runs:
+# results/m_sweep[_$(NAME)].csv. The chunks table is not modified.
+m-sweep: db $(VENV)
+	$(PY) -m quantrag.m_sweep $(NAME)
 
 # Same index, two statement shapes, E-14: recall and time of chunks-only vs join across
 # mhnsw_ef_search, 2 runs: results/join_path[_$(NAME)].csv
