@@ -157,8 +157,8 @@ contain only letters, digits, `_` and `-`.
 ### Tests
 
 ```bash
-make test       # 74 unit tests: chunking, metrics, CLI flags, SQL parameter order; no database
-make test-db    # 17 integration tests against the running server
+make test       # 83 unit tests: chunking, metrics, CLI flags, SQL parameter order; no database
+make test-db    # 18 integration tests against the running server
 ```
 
 `make test-db` builds a separate database, `quantrag_test`, from the schema files and 30 real
