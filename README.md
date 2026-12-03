@@ -25,6 +25,11 @@ Developed against **MariaDB 11.8.9** (Docker image `mariadb:11.8`), Python 3.12,
   `ROUND()` in `ORDER BY`, a Euclidean distance on a cosine index and a missing `LIMIT`; a join
   does not.
   ([query traps](#5-query-traps))
+- **A delete through a foreign-key cascade quietly damages the vector index.** With a tenth of the
+  articles deleted by `ON DELETE CASCADE`, recall@10 fell from 0.920 to 0.752 and 4 to 5 of the 60
+  questions got no row at all from the index, while the same delete made directly on the passages,
+  updates and re-inserts left it intact. Our schema therefore refuses that cascade.
+  ([deletes, updates and other sessions](#7-deletes-updates-and-other-sessions))
 - Adding keyword search to vector search **fixed 5 questions and broke 3**: no clear overall gain.
   The question labels have not yet been reviewed by a second person.
 
@@ -151,6 +156,8 @@ Each experiment also has its own target:
 | `make traps` | `results/traps.csv` | which ways of writing the search lose the index, and the cost of a vector passed as text, 2 runs |
 | `make restart-effect` | `results/restart_effect.csv` | recall in consecutive passes after a server restart, plain, after a wide warm-up and with the smallest cache, 2 runs (restarts the container) |
 | `make native-cost` | `results/native_cost.csv` | insert time with and without the vector index, index size, embedding vs search time, 2 runs |
+| `make deletes` | `results/deletes.csv` | recall, empty results and graph size after deletes (direct and by cascade), updates and re-inserts, 10 builds each |
+| `make concurrency` | `results/concurrency.csv` | passages inserted while another session reads: found through the index, per isolation level, 6 builds each |
 
 Without `NAME`, the experiment targets write the files without a suffix. A run name may
 contain only letters, digits, `_` and `-`.
@@ -160,16 +167,18 @@ contain only letters, digits, `_` and `-`.
 ### Tests
 
 ```bash
-make test       # 83 unit tests: chunking, metrics, CLI flags, SQL parameter order; no database
-make test-db    # 18 integration tests against the running server
+make test       # 85 unit tests: chunking, metrics, CLI flags, SQL parameter order; no database
+make test-db    # 23 integration tests against the running server
 ```
 
 `make test-db` builds a separate database, `quantrag_test`, from the schema files and 30 real
 passages with their stored vectors ([tests/fixtures/mini_corpus.json](tests/fixtures/mini_corpus.json)),
 runs every changing test inside a transaction that is rolled back, and drops the database at the
 end; your `quantrag` data is not touched. It checks that the search statements use the vector index
-(and that a rounded sort key and `IGNORE INDEX` do not), that deleting an article removes its
-passages from search, that an article used as a question's correct answer cannot be deleted, that
+(and that a rounded sort key and `IGNORE INDEX` do not), that an article with passages cannot be
+deleted while deleting its passages directly keeps the index answering, what a second session's
+search sees of uncommitted and committed changes, that an article used as a question's correct
+answer cannot be deleted, that
 deleting a rival keeps the question, that a rollback leaves nothing behind, that a vector of the
 wrong dimension is refused, and that the application user cannot change a server setting or read
 the server's user table. Both suites run in GitHub Actions
@@ -363,7 +372,7 @@ erDiagram
   }
   chunks {
     INT chunk_id PK
-    INT article_id FK "ON DELETE CASCADE"
+    INT article_id FK "ON DELETE RESTRICT"
     VARCHAR(255) section
     INT word_count "B-tree index"
     TEXT chunk_text "FULLTEXT index"
@@ -393,10 +402,18 @@ The passage vectors are also committed, as written by
 [scripts/export_vectors.py](scripts/export_vectors.py) from our database, for `make setup-sql`.
 
 Splitting articles and chunks into two tables avoids repeating article metadata (title, category,
-URL) across 5,103 chunk rows and keeps article-level deduplication (UNIQUE on title) clean. chunks
-uses ON DELETE CASCADE because passages have no meaning without their parent article, whereas
-questions uses ON DELETE RESTRICT so deleting or re-ingesting an article never accidentally wipes
-evaluation ground truth.
+URL) across 5,103 chunk rows and keeps article-level deduplication (UNIQUE on title) clean.
+`questions` uses `ON DELETE RESTRICT` so deleting or re-ingesting an article never accidentally
+wipes evaluation ground truth, and `SET NULL` for the optional rival. `article_links` uses
+`ON DELETE CASCADE`: a link means nothing without both articles. `chunks` started with a cascade too,
+since passages have no meaning without their article, and now uses `RESTRICT`: InnoDB carries out a
+cascade below the server layer that maintains the vector index, which then keeps entries for rows
+that no longer exist and returns too few rows near them, or none
+([section 7 of What we found](#7-deletes-updates-and-other-sessions)). To delete an article, delete
+its passages first (`DELETE FROM chunks WHERE article_id = ?`), then the article; the database
+refuses the other order. We changed the live table in place
+(`ALTER TABLE ... DROP FOREIGN KEY ..., ADD CONSTRAINT ..., ALGORITHM=INPLACE`), which keeps the
+table's and the graph's tablespaces, so the measured index is the same one.
 
 `word_count` sits on `chunks` rather than being computed in queries so that a length filter is an
 ordinary indexed column. The B-tree index on it pays off when the filter is selective: for
@@ -708,7 +725,58 @@ found and none broke (sign test p = 1.0). Diversity changes what a reader sees, 
 of two, more than whether the answer is there. Raw data: [results/diversity.csv](results/diversity.csv).
 The same question labels caveat applies as in section 1.
 
-### 7. Data quality problems in the source text
+### 7. Deletes, updates and other sessions
+
+A corpus changes: articles are removed and passages re-embedded, while others search. MariaDB
+updates the HNSW graph row by row, inside the transaction. An experiment
+([quantrag/deletes.py](quantrag/deletes.py), `make deletes`) makes a fresh build of the corpus in
+scratch tables, with a real `ON DELETE CASCADE` between them, changes the passages of the 20
+articles whose id is a multiple of 10 (434 passages), and scores the 60 questions against the exact
+top 10 of the rows that remain. 5 builds per condition, 2 runs: mean (min to max) over the 10
+builds.
+
+| Change | Passages | recall@10, ef 20 | recall@10, ef 40 | Questions with no row (fewer than 10), ef 20 | Graph tablespace |
+|---|---|---|---|---|---|
+| none (fresh build) | 5,103 | 0.920 (0.887 to 0.940) | 0.967 | 0 (0) | 13.6 MB |
+| `DELETE FROM chunks`, then the articles | 4,669 | 0.933 (0.902 to 0.963) | 0.969 | 0 (0) | 13.6 MB |
+| `DELETE FROM articles`, passages removed by the cascade | 4,669 | **0.752** (0.732 to 0.768) | **0.767** | **4 to 5 (16 to 21)** | 13.6 MB |
+| the cascade, then `ALTER TABLE ... FORCE` | 4,669 | **0.745** (0.707 to 0.768) | **0.766** | **4 to 5 (17 to 20)** | 13.6 MB |
+| the cascade, then the vector index dropped and added again | 4,669 | 0.927 (0.880 to 0.958) | 0.964 | 0 (0) | 12.6 MB |
+| passages deleted and inserted again | 5,103 | 0.927 (0.902 to 0.952) | 0.967 | 0 (0) | 13.6 MB |
+| vectors updated to another passage's, then back | 5,103 | 0.920 (0.900 to 0.942) | 0.968 | 0 (0) | 13.6 or 14.7 MB |
+
+Raw data: [results/deletes.csv](results/deletes.csv).
+
+- **Ordinary deletes and updates keep the index working.** Every condition that changes `chunks`
+  with its own statements stays within the spread of fresh builds
+  ([section 4](#4-every-index-build-is-a-different-graph)).
+- **A cascade does not.** The passages are gone from the table, but the graph still holds them;
+  searches near them return too few rows or none, without an error or a warning, and a wider
+  `mhnsw_ef_search` does not help. `ALTER TABLE ... FORCE` does not repair it; dropping and adding
+  the vector index does. Triggers are known not to fire
+  on cascades because InnoDB performs them below the server layer; we think the vector index, kept
+  at the server layer, is passed over for the same reason, but have not confirmed this in the server
+  source. The vector pages of the MariaDB documentation that we read do not mention it.
+- **Deleting does not give the space back.** The graph's tablespace stays at 13.6 MB after a tenth
+  of the passages are deleted; only rebuilding the index shrinks it, and updating vectors can grow
+  it.
+
+**Another session's work stays invisible until it commits.** Integration tests
+([tests/test_db.py](tests/test_db.py), two extra connections, `make test-db`) check that a vector
+search through the index never returns another session's uncommitted passages, still returns
+passages another session has deleted but not committed, and under REPEATABLE READ (InnoDB's
+default) gives the same answer within a transaction even after another session commits new
+passages. On the small test table we also saw such a passage stay missing from index searches,
+in every session, until `FLUSH TABLES`. A second experiment
+([quantrag/concurrency.py](quantrag/concurrency.py), `make concurrency`, 3 builds per condition,
+2 runs) looked for that on the full corpus: a writer inserts the 434 passages while a reader holds
+a REPEATABLE READ or READ COMMITTED transaction open, then each passage is searched with its own
+vector. With a reader at either level, 430 to 434 of the 434 came back in their own top 10 through
+the index, as with no reader at all (431 to 434); with the index off, all 434. So we could not
+reproduce it at this size, and do not know its cause. Raw data:
+[results/concurrency.csv](results/concurrency.csv).
+
+### 8. Data quality problems in the source text
 
 | Problem | Measured |
 |---|---|
@@ -734,9 +802,11 @@ The effect of the first two on search quality is not measured yet.
    fresh index builds and `make m-sweep` ([quantrag/m_sweep.py](quantrag/m_sweep.py)) does so for
    other values of `M`; `make diversity` ([quantrag/diversity.py](quantrag/diversity.py)) compares
    the diverse mode with the plain top 5; `make native-cost`
-   ([quantrag/native_cost.py](quantrag/native_cost.py)) measures what the index costs. All read the
-   questions loaded by `make questions`; `make reproduce` runs all but `builds` and `m-sweep`
-   (several minutes each).
+   ([quantrag/native_cost.py](quantrag/native_cost.py)) measures what the index costs; `make deletes`
+   ([quantrag/deletes.py](quantrag/deletes.py)) and `make concurrency`
+   ([quantrag/concurrency.py](quantrag/concurrency.py)) change the passages of scratch builds. All
+   read the questions loaded by `make questions`; `make reproduce` runs all but `builds`, `m-sweep`,
+   `deletes` and `concurrency` (several minutes each).
 5. Every query vector is converted to MariaDB's binary format once, before timing. Each timed pass
    follows an untimed warm-up pass; times are medians; every experiment ran at least twice, and a
    prediction was written down before the `ef_search` sweep and the filtered-search experiment.
@@ -748,9 +818,10 @@ statement, and MariaDB's optimizer combines the vector index with the relational
 the index in distance order and applies the `WHERE` to each row until enough rows pass (section 2).
 A vector store that cannot filter by these columns would need the oversample-then-filter
 workaround, which lost up to 88% of the true top 5 here. We can also join article metadata in the same statement. Each article and its chunks are saved in one
-transaction, so a crash or error mid-load never leaves a half-ingested article behind. Deleting an
-article also removes its chunks and vector index entries automatically via `ON DELETE CASCADE`, so
-there is no second system to keep in sync.
+transaction, so a crash or error mid-load never leaves a half-ingested article behind. A `DELETE`
+or `UPDATE` on `chunks` changes the vector index in the same transaction, and another session's
+search never sees it before the commit, so there is no second system to keep in sync (section 7
+measures both, and the one exception: foreign-key cascades).
 
 ## Where MariaDB is the worse home
 
@@ -779,6 +850,9 @@ Raw data: [results/native_cost.csv](results/native_cost.csv).
   `information_schema.INNODB_SYS_TABLESPACES` shows. Capacity planning from `TABLES` would miss it.
 - **Results depend on the build** (section 4 of What we found), and adding an ordinary B-tree index
   rebuilt the table and changed them.
+- **Foreign-key cascades bypass the vector index**, and nothing reports it: no error, no warning,
+  only fewer rows or none ([section 7](#7-deletes-updates-and-other-sessions)). Rebuilding the index
+  repairs it. Deleting rows also does not shrink the graph's tablespace.
 - **`FULLTEXT` cannot see short acronyms.** Words shorter than `innodb_ft_min_token_size` (3) are not
   indexed: `MATCH ... AGAINST ('IV')` finds 0 passages although the text contains "IV"
   ([sql/examples.sql](sql/examples.sql) step 9, [results/examples.txt](results/examples.txt)). The
