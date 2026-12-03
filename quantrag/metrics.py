@@ -5,6 +5,8 @@
 - ``verdict(correct_pos, rival_pos, k=5)``: ``"confused"`` if the rival article is in the top k
   and ranks above the correct one (or the correct one is not there); otherwise ``"found"`` if the
   correct article is in the top k; otherwise ``"missed"``.
+- ``spread(values)``: mean, sample standard deviation, minimum and maximum of repeated
+  measurements, so results are reported as a spread rather than one number.
 - ``overlap_recall(found_ids, truth_ids)``: the share of the true top-k chunk ids that a search
   returned, used by the filtered-search experiment (``quantrag.filters``).
 
@@ -16,7 +18,8 @@ Usage (as a library):
     verdict(correct_pos=4, rival_pos=2)       # "confused"
 """
 
-from typing import List, Optional, Sequence
+import statistics
+from typing import Dict, List, Optional, Sequence
 
 # finds the 1-based rank of the first passage belonging to the target article
 # returns None if the article never shows up in the returned list
@@ -49,3 +52,11 @@ def overlap_recall(found_ids: Sequence[int], truth_ids: Sequence[int]) -> float:
     if not truth_ids:
         return 1.0
     return len(set(found_ids) & set(truth_ids)) / len(set(truth_ids))
+
+
+def spread(values: Sequence[float]) -> Dict[str, float]:
+    """Mean, sample standard deviation (0 for a single value), minimum and maximum."""
+    if not values:
+        raise ValueError("spread() needs at least one value")
+    sd = statistics.stdev(values) if len(values) > 1 else 0.0
+    return {"mean": statistics.mean(values), "sd": sd, "min": min(values), "max": max(values)}

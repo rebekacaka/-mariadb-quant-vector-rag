@@ -1,4 +1,4 @@
-.PHONY: setup db schema ingest questions search eval atlas sweep filters reproduce test clean
+.PHONY: setup db schema ingest questions search eval atlas sweep filters builds reproduce test clean
 
 VENV = .venv
 PY = $(VENV)/bin/python
@@ -54,6 +54,11 @@ sweep: db $(VENV)
 # results/filters[_$(NAME)].csv and results/filters_plans[_$(NAME)].csv
 filters: db $(VENV)
 	$(PY) -m quantrag.filters $(NAME)
+
+# Index build variance, E-13: 10 fresh builds per run in a scratch table, 2 runs:
+# results/builds[_$(NAME)].csv. The chunks table is not modified.
+builds: db $(VENV)
+	$(PY) -m quantrag.builds $(NAME)
 
 # Regenerate every core result into *_$(REPRO) files next to the committed ones.
 reproduce: questions

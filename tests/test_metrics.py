@@ -7,7 +7,9 @@ Usage: make test
        .venv/bin/python -m pytest tests/test_metrics.py -v
 """
 
-from quantrag.metrics import first_position, overlap_recall, verdict
+import pytest
+
+from quantrag.metrics import first_position, overlap_recall, spread, verdict
 
 
 # make sure positions are 1-based and stop at the first occurrence
@@ -42,3 +44,16 @@ def test_overlap_recall() -> None:
     assert overlap_recall([1, 2, 9], [1, 2, 3, 4, 5]) == 0.4      # short result is penalised
     assert overlap_recall([], [1, 2]) == 0.0
     assert overlap_recall([7], []) == 1.0
+
+
+def test_spread() -> None:
+    s = spread([0.9, 1.0, 0.8])
+    assert s["mean"] == pytest.approx(0.9)
+    assert s["sd"] == pytest.approx(0.1)
+    assert (s["min"], s["max"]) == (0.8, 1.0)
+    assert spread([0.5])["sd"] == 0.0
+
+
+def test_spread_of_nothing_is_an_error() -> None:
+    with pytest.raises(ValueError):
+        spread([])
