@@ -13,11 +13,12 @@ Developed against **MariaDB 11.8.9** (Docker image `mariadb:11.8`), Python 3.12,
 
 ## Headline results
 
-- **A filter in the same statement costs no recall.** With `WHERE a.category = ?` or
-  `c.word_count >= ?` in the vector query, MariaDB reads the HNSW index in distance order and drops
-  rejected rows until `LIMIT` rows pass. For 10 filters admitting 8% to 93% of the passages, its top
-  5 matched an exact scan for all 60 questions (recall@5 = 1.000, about 3 ms). The usual workaround,
-  "take the N nearest, then filter", lost up to 85% of the true top 5. ([filtered search](#2-filtered-search-in-one-statement))
+- **A filter in the same statement costs no recall.** With `WHERE a.category = ?`,
+  `c.word_count >= ?` or an `EXISTS` on the link table in the vector query, MariaDB reads the HNSW
+  index in distance order and drops rejected rows until `LIMIT` rows pass. For 13 filters admitting
+  3% to 93% of the passages, its top 5 matched an exact scan for all 60 questions
+  (recall@5 = 1.000). The usual workaround, "take the N nearest, then filter", lost up to 88% of the
+  true top 5. ([filtered search](#2-filtered-search-in-one-statement))
 - **A recall figure describes one index build.** Twenty fresh builds of the same 5,103 vectors gave
   recall@10 from 0.870 to 0.955 at the default `mhnsw_ef_search` of 20. ([index builds](#4-every-index-build-is-a-different-graph))
 - **`ROUND()` in `ORDER BY` silently switches the vector index off**; a join does not.
@@ -70,6 +71,7 @@ vector index used: yes
 | `--k N` | number of passages (default 5) |
 | `--category NAME` | only articles in one theme: derivatives, macro, microstructure, portfolio, risk, stochastic |
 | `--min-words N` | only passages of at least N words |
+| `--linked-from TITLE` | only articles that the article TITLE links to on Wikipedia |
 | `--strategy auto\|index\|exact\|oversample` | how a filter is applied ([filtered search](#2-filtered-search-in-one-statement)); `auto` = `index` |
 | `--mode hybrid` | vector and `FULLTEXT` rankings fused in one statement (no filters) |
 | `--mode diverse` | one passage per article, the best of the 50 nearest (no filters, `--k` up to 50) |
@@ -340,7 +342,7 @@ evaluation ground truth.
 `word_count` sits on `chunks` rather than being computed in queries so that a length filter is an
 ordinary indexed column. The B-tree index on it pays off when the filter is selective: for
 `word_count >= 200` (12% of passages) the exact scan reads only those rows through it and took
-1.3 ms, faster than the vector index path (2.7 ms) and exact by construction
+3.8 ms, faster than the vector index path (5.0 ms in the same run) and exact by construction
 ([results/filters_plans.csv](results/filters_plans.csv)). The vector index itself is declared in the
 table, `VECTOR INDEX (embedding) M=6 DISTANCE=COSINE`, so it is maintained by the same transactions
 that insert and delete chunks.
@@ -359,7 +361,7 @@ is our decision log; the measured evidence is in `results/`.
 | Distance | Cosine (`DISTANCE=COSINE`) | The model is trained with cosine similarity and its vectors are normalised; the index must be built for the same function the queries use | None found |
 | `M` | 6 (MariaDB's default) in our schema; **16 recommended** for a new deployment | We started from the default to measure rather than copy a value tuned on another corpus. The `M` sweep below then showed `M=16` reaching recall@10 0.99 at the default `ef_search` | `M=16` makes inserts 2.6 times slower. We kept 6 because changing it now would rebuild the index every other result here was measured on |
 | `mhnsw_ef_search` | 20 (the default) for all measurements | With `M=6`, 40 raises recall and narrows the spread between builds for well under 1 ms (first table below); with `M=16`, 20 is already enough | We kept 20 so all experiments share one setting |
-| Filtered search | Filter in the same statement (`--strategy auto`) | Measured best of three strategies (section 2 of What we found) | About 2 ms slower than oversampling, which loses neighbours |
+| Filtered search | Filter in the same statement (`--strategy auto`) | Measured best of three strategies (section 2 of What we found) | 2 to 3 ms slower than oversampling in the same run, which loses neighbours |
 
 `mhnsw_ef_search` sweep (E-2, [quantrag/sweep.py](quantrag/sweep.py), `make sweep`, 5 runs on the
 build made at ingest; range over the runs) and the build spread at the same settings (E-13):
@@ -445,47 +447,64 @@ for the 5 nearest passages among those that pass an ordinary condition. Three si
 - **oversample**: the N nearest passages through the index in a derived table, then the filter
   (N = 20 or 100 below). This is the common workaround when a vector store cannot filter.
 
-60 questions × 10 filters, 2 runs (recall identical in both), warm server; times are medians of
-the timed pass, in milliseconds. "Short" is the share of queries that returned fewer than 5 rows.
+Three kinds of filter: an article's theme (`a.category = ?`), a passage's length
+(`c.word_count >= ?`), and **linked from** an article: only articles that a given article links to
+on Wikipedia, an `EXISTS` subquery on a third table, `article_links`
+(`--linked-from "Value at risk"`). The three link sources were chosen before the run for their
+spread of selectivity.
+
+60 questions × 13 filters, 2 runs (recall identical in both), warm server; times are medians of
+the timed pass of run 1, in milliseconds. "Short" is the share of queries that returned fewer than
+5 rows. This experiment was last run on battery power (CPU governor `powersave`): its times are
+about 1.6 times those of the same statements on mains power (the plain vector search took 1.3 to
+1.5 ms instead of about 0.6 ms), so compare them within this table only. Recall does not depend on
+it.
 
 | Filter | Admits | exact, ms | index: recall@5 / ms | oversample N=20: recall / short | N=100: recall / short / ms |
 |---|---|---|---|---|---|
-| `category = portfolio` | 8.3% | 4.7 | 1.000 / 3.0 | 0.26 / 83% | 0.65 / 47% / 1.2 |
-| `category = risk` | 8.4% | 4.8 | 1.000 / 3.1 | 0.25 / 83% | 0.55 / 62% / 1.1 |
-| `category = microstructure` | 9.9% | 4.7 | 1.000 / 3.1 | 0.33 / 85% | 0.71 / 43% / 1.1 |
-| `word_count >= 200` | 11.8% | 1.3 | 1.000 / 2.7 | 0.51 / 88% | 0.99 / 0% / 1.1 |
-| `category = derivatives` | 17.8% | 4.5 | 1.000 / 2.9 | 0.47 / 65% | 0.91 / 8% / 1.1 |
-| `category = stochastic` | 19.9% | 5.5 | 1.000 / 3.7 | 0.15 / 88% | 0.28 / 80% / 1.1 |
-| `category = macro` | 35.8% | 4.7 | 1.000 / 3.1 | 0.33 / 72% | 0.77 / 32% / 1.2 |
-| `word_count >= 150` | 50.7% | 4.6 | 1.000 / 2.8 | 0.98 / 0% | 1.00 / 0% / 1.1 |
-| `word_count >= 80` | 77.5% | 6.4 | 1.000 / 2.8 | 0.99 / 0% | 1.00 / 0% / 1.1 |
-| `word_count >= 40` | 92.6% | 7.4 | 1.000 / 2.8 | 0.99 / 0% | 1.00 / 0% / 1.1 |
+| linked from *Market microstructure* | 2.7% | 4.7 | 1.000 / 5.5 | 0.12 / 93% | 0.48 / 73% / 2.9 |
+| linked from *Implied volatility* | 7.3% | 5.0 | 1.000 / 5.2 | 0.21 / 85% | 0.63 / 53% / 2.3 |
+| `category = portfolio` | 8.3% | 7.7 | 1.000 / 5.2 | 0.26 / 83% | 0.65 / 47% / 2.7 |
+| `category = risk` | 8.4% | 7.9 | 1.000 / 5.8 | 0.25 / 83% | 0.55 / 62% / 1.8 |
+| `category = microstructure` | 9.9% | 7.8 | 1.000 / 5.1 | 0.33 / 85% | 0.71 / 43% / 2.7 |
+| `word_count >= 200` | 11.8% | 3.8 | 1.000 / 5.0 | 0.51 / 88% | 0.99 / 0% / 2.8 |
+| linked from *Value at risk* | 16.5% | 5.3 | 1.000 / 5.0 | 0.47 / 65% | 0.88 / 15% / 2.4 |
+| `category = derivatives` | 17.8% | 7.5 | 1.000 / 5.0 | 0.47 / 65% | 0.91 / 8% / 2.9 |
+| `category = stochastic` | 19.9% | 8.6 | 1.000 / 5.7 | 0.15 / 88% | 0.28 / 80% / 1.9 |
+| `category = macro` | 35.8% | 7.6 | 1.000 / 4.8 | 0.33 / 72% | 0.77 / 32% / 3.1 |
+| `word_count >= 150` | 50.7% | 7.3 | 1.000 / 6.4 | 0.98 / 0% | 1.00 / 0% / 2.3 |
+| `word_count >= 80` | 77.5% | 11.1 | 1.000 / 5.0 | 0.99 / 0% | 1.00 / 0% / 2.8 |
+| `word_count >= 40` | 92.6% | 12.3 | 1.000 / 4.7 | 0.99 / 0% | 1.00 / 0% / 2.8 |
 
 Raw data: [results/filters.csv](results/filters.csv); plans: [results/filters_plans.csv](results/filters_plans.csv).
 
-![Recall@5 per filter: the filter in the statement stays at 1.0 for every filter; taking the 100 or 20 nearest and then filtering drops as low as 0.28 and 0.15 for category filters](img/filters.png)
+![Recall@5 per filter: the filter in the statement stays at 1.0 for every filter; taking the 100 nearest and then filtering drops as low as 0.28, the 20 nearest as low as 0.12](img/filters.png)
 
 What this shows:
 
 - **MariaDB's own plan keeps recall when the filter is in the statement.** The **index** strategy
-  matched the exact top 5 for every question under every filter, and never returned fewer than 5
+  matched the exact top 5 for every question under every filter, including the link filter that
+  admits 2.7% of the passages through a subquery on another table, and never returned fewer than 5
   rows. `ANALYZE` shows why (tutorial step 5): the index is read in distance order until `LIMIT`
   rows pass the filter, 168 rows for one `risk` query.
 - **Oversampling fails on the filters that matter.** A category admitting 36% of all passages still
   left 32% of queries short at N = 100, and `stochastic` (20%) kept only 0.28 of the true top 5. A
   question's nearest passages sit in its own theme, so the share of the table a filter admits
-  understates how few of *those* neighbours pass it. Length filters, which cut across themes,
+  understates how few of *those* neighbours pass it. Link filters fail the same way, worst of all:
+  at 2.7%, 73% of queries were short even at N = 100. Length filters, which cut across themes,
   behaved as their share predicts.
 - **Raising `mhnsw_ef_search` did not help oversampling.** Every oversample cell was repeated with
   `mhnsw_ef_search` raised to N (50, 100): recall was unchanged in all of them. With `LIMIT N` above
   `ef_search`, the index already returned N rows.
 - **For a selective length filter, a B-tree beats the vector index.** The exact scan of
   `word_count >= 200` uses the `word_count` index (601 rows estimated, `Using index condition`) and
-  took 1.3 ms against 2.7 ms for the vector index path. For a filter that admits most rows, the
-  exact scan is the slowest option (7.4 ms at 93%).
+  took 3.8 ms against 5.0 ms for the vector index path. For a filter that admits most rows, the
+  exact scan is the slowest option (12.3 ms at 93%).
 
 So the CLI default (`--strategy auto`) is **index**. Limits: one index build, one corpus of 5,103
-passages, filters on two columns only; recall is against the exact top 5 of the same filter.
+passages, 13 filters of three kinds; recall is against the exact top 5 of the same filter. The
+links include those in Wikipedia's navigation boxes, not only in the prose, and were fetched on
+2026-12-03, later than the article text.
 
 ### 3. The index compared with an exact search
 
@@ -620,8 +639,8 @@ The effect of the first two on search quality is not measured yet.
 Because the vectors and article data are in one database, a filtered semantic search is one SQL
 statement, and MariaDB's optimizer combines the vector index with the relational filter: it reads
 the index in distance order and applies the `WHERE` to each row until enough rows pass (section 2).
-A separate vector store would need the oversample-then-filter workaround, which lost up to 85% of
-the true top 5 here. We can also join article metadata in the same statement. Each article and its chunks are saved in one
+A vector store that cannot filter by these columns would need the oversample-then-filter
+workaround, which lost up to 88% of the true top 5 here. We can also join article metadata in the same statement. Each article and its chunks are saved in one
 transaction, so a crash or error mid-load never leaves a half-ingested article behind. Deleting an
 article also removes its chunks and vector index entries automatically via `ON DELETE CASCADE`, so
 there is no second system to keep in sync.

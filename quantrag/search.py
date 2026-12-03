@@ -15,7 +15,7 @@ How a search runs:
      distance order and drops rows the filter rejects, until k rows pass), ``exact`` (scan every
      admitted row, index off) or ``oversample`` (k x 20 nearest through the index, then filter;
      shown for comparison, it can return fewer than k rows). ``auto`` (default) is ``index``:
-     in experiment E-3 it kept recall@5 at 1.0 for every filter, at about 3 ms;
+     in experiment E-3 it kept recall@5 at 1.0 for every one of 13 filters;
    - ``--mode hybrid``: vector and ``FULLTEXT`` keyword rankings fused by reciprocal rank fusion;
    - ``--mode diverse``: like ``vector``, but at most one passage per article (the best one among
      the 50 nearest), so one long article cannot fill the whole list.
