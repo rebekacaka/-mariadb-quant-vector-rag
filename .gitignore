@@ -39,3 +39,9 @@ Thumbs.db
 # Project-specific: private notes and course documents
 notes/
 *.pdf
+
+# Local Claude Code instructions
+CLAUDE.md
+
+# Design documents and course material: local only, never committed
+docs/
