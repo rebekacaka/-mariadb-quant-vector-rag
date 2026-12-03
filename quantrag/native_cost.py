@@ -1,4 +1,4 @@
-"""Experiment E-12: what the vector index costs inside MariaDB (where it is the worse home).
+"""Experiment: what the vector index costs inside MariaDB (where it is the worse home).
 
 Keeping vectors in the database has a price, and this script measures three parts of it on our
 5,103 passages, so the README can weigh it against the gains rather than argue:

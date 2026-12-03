@@ -1,4 +1,4 @@
-"""Experiment E-8: which ways of writing a vector search silently lose the HNSW index, and what a
+"""Experiment: which ways of writing a vector search silently lose the HNSW index, and what a
 query vector passed as text costs.
 
 MariaDB uses the vector index for ``ORDER BY <distance> LIMIT n`` only when the sort key is a

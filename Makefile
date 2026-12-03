@@ -78,43 +78,43 @@ atlas: db $(VENV)
 sweep: db $(VENV)
 	$(PY) -m quantrag.sweep $(NAME)
 
-# Filtered search, E-3: recall and time of exact / index / oversample per filter, 2 runs:
+# Filtered search: recall and time of exact / index / oversample per filter, 2 runs:
 # results/filters[_$(NAME)].csv and results/filters_plans[_$(NAME)].csv
 filters: db $(VENV)
 	$(PY) -m quantrag.filters $(NAME)
 
-# Index build variance, E-13: 10 fresh builds per run in a scratch table, 2 runs:
+# Index build variance: 10 fresh builds per run in a scratch table, 2 runs:
 # results/builds[_$(NAME)].csv. The chunks table is not modified.
 builds: db $(VENV)
 	$(PY) -m quantrag.builds $(NAME)
 
-# Query traps, E-8: which ways of writing the search lose the vector index (EXPLAIN), and the cost
+# Query traps: which ways of writing the search lose the vector index (EXPLAIN), and the cost
 # of converting the query vector inside the statement, 2 runs: results/traps[_$(NAME)].csv
 traps: db $(VENV)
 	$(PY) -m quantrag.traps $(NAME)
 
-# Restart effect, E-7: recall in consecutive passes after `docker compose restart db`, plain, after
+# Restart effect: recall in consecutive passes after `docker compose restart db`, plain, after
 # a wide warm-up, and with the smallest mhnsw_max_cache_size, 2 runs: results/restart_effect[_$(NAME)].csv
 # Restarts the database container 6 times; the data is not changed.
 restart-effect: db $(VENV)
 	$(PY) -m quantrag.restart_effect $(NAME)
 
-# HNSW M sweep, E-5: M = 6, 16, 32, 5 fresh scratch builds each per run, 2 runs:
+# HNSW M sweep: M = 6, 16, 32, 5 fresh scratch builds each per run, 2 runs:
 # results/m_sweep[_$(NAME)].csv. The chunks table is not modified.
 m-sweep: db $(VENV)
 	$(PY) -m quantrag.m_sweep $(NAME)
 
-# One passage per article vs plain top 5, E-4: hit@5, verdicts, fixed/broke + sign test, 2 runs:
+# One passage per article vs plain top 5: hit@5, verdicts, fixed/broke + sign test, 2 runs:
 # results/diversity[_$(NAME)].csv
 diversity: db $(VENV)
 	$(PY) -m quantrag.diversity $(NAME)
 
-# Same index, two statement shapes, E-14: recall and time of chunks-only vs join across
+# Same index, two statement shapes: recall and time of chunks-only vs join across
 # mhnsw_ef_search, 2 runs: results/join_path[_$(NAME)].csv
 join-path: db $(VENV)
 	$(PY) -m quantrag.join_path $(NAME)
 
-# What the vector index costs, E-12: insert time with/without it, build after load, storage,
+# What the vector index costs: insert time with/without it, build after load, storage,
 # embedding vs search time, 2 runs: results/native_cost[_$(NAME)].csv (scratch tables, dropped)
 native-cost: db $(VENV)
 	$(PY) -m quantrag.native_cost $(NAME)

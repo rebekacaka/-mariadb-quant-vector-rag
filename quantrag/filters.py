@@ -1,4 +1,4 @@
-"""Experiment E-3: what a filter costs a vector search in MariaDB, in recall and in time.
+"""Experiment: what a filter costs a vector search in MariaDB, in recall and in time.
 
 A filtered vector search asks for the k nearest passages among those that pass an ordinary SQL
 condition (an article theme, a minimum passage length). MariaDB can answer it in three ways, all

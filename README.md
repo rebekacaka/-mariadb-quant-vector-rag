@@ -45,7 +45,7 @@ python -m quantrag.search "how much do traders expect a stock price to move"
 (Distances and headings only; the command also prints each passage. Run it inside the virtual
 environment, `.venv/bin/python -m quantrag.search ...`, or as `make search Q="..."`.)
 
-I was asking about implied volatility. The search returned passages about general stock price
+The question is about implied volatility. The search returned passages about general stock price
 behavior and hedging instead, probably because the question used everyday words ("traders", "stock
 price", "move") rather than options terminology, so the embeddings matched surface words instead.
 This is a single query, so it is an example, not a measurement.
@@ -84,8 +84,11 @@ into the SQL client; values are always bound parameters.
 
 ## Setup
 
-Requirements: Linux, Docker with Compose, Python 3.12 with `venv`, and `make`. Other platforms are
-untested, and a fresh clone has not been tested yet.
+Requirements: Linux, Docker with Compose (v2, for `up --wait`), Python 3.12 with `venv`, and
+`make`. A fresh clone has not been tested yet. We have not tried macOS or Windows. Setup uses only
+those tools plus `grep` and `printf` in the Makefile, so macOS with Docker Desktop, or Windows
+inside WSL 2, may work unchanged; on Windows outside WSL, `make` and the `.venv/bin/python` paths
+will not.
 
 ```bash
 git clone https://github.com/rebekacaka/-mariadb-quant-vector-rag.git quantrag
@@ -419,8 +422,8 @@ the results file it comes from.
 | `mhnsw_ef_search` | 20 (the default) for all measurements | With `M=6`, 40 raises recall and narrows the spread between builds for well under 1 ms (first table below); with `M=16`, 20 is already enough | We kept 20 so all experiments share one setting |
 | Filtered search | Filter in the same statement (`--strategy auto`) | Measured best of three strategies (section 2 of What we found) | About 2 ms slower than oversampling in the same run (1.7 to 2.6 ms), which loses neighbours |
 
-`mhnsw_ef_search` sweep (E-2, [quantrag/sweep.py](quantrag/sweep.py), `make sweep`, 5 runs on the
-build made at ingest; range over the runs) and the build spread at the same settings (E-13):
+`mhnsw_ef_search` sweep ([quantrag/sweep.py](quantrag/sweep.py), `make sweep`, 5 runs on the
+build made at ingest; range over the runs) and the build spread at the same settings ([quantrag/builds.py](quantrag/builds.py)):
 
 | `mhnsw_ef_search` | recall@10, 5 runs | median ms per query | recall@10 over 20 builds |
 |---|---|---|---|
@@ -435,7 +438,7 @@ lower values at ef 10 and 20 come from the first run in the session; later runs 
 
 ![Recall@10 rises from 0.86 at ef 10 to 0.99 at ef 160 while the median query time stays between 0.3 and 1.4 ms](img/ef_sweep.png)
 
-`M` sweep (E-5, [quantrag/m_sweep.py](quantrag/m_sweep.py), `make m-sweep`): each `M` was built 5
+`M` sweep ([quantrag/m_sweep.py](quantrag/m_sweep.py), `make m-sweep`): each `M` was built 5
 times in each of 2 runs (10 builds), in a scratch copy of `chunks` filled with
 `INSERT ... SELECT`, so the effect of `M` is not mixed up with the luck of one build. Mean recall@10
 over the 10 builds, lowest build in brackets, and the mean of the per-build median query time:
@@ -492,7 +495,7 @@ change a verdict. Raw verdicts: [results/atlas.csv](results/atlas.csv) and
 
 ### 2. Filtered search in one statement
 
-Experiment E-3 ([quantrag/filters.py](quantrag/filters.py), `make filters`). A filtered search asks
+The experiment ([quantrag/filters.py](quantrag/filters.py), `make filters`). A filtered search asks
 for the 5 nearest passages among those that pass an ordinary condition. Three single statements
 ([quantrag/queries.py](quantrag/queries.py)) answer it:
 
@@ -590,7 +593,7 @@ We found this by accident: adding the `word_count` index rebuilt the `chunks` ta
 of the same 60 questions changed although not a single row had. HNSW links each inserted vector
 into a layered graph, and two loads of the same rows can produce different graphs.
 
-Experiment E-13 ([quantrag/builds.py](quantrag/builds.py), `make builds`) measures the spread. Each
+An experiment ([quantrag/builds.py](quantrag/builds.py), `make builds`) measures the spread. Each
 build is a fresh scratch table, `CREATE TABLE chunks_build LIKE chunks` filled with
 `INSERT ... SELECT * FROM chunks` over a new connection: the same insert path as loading the data.
 For each build, the 60 questions are scored as in section 3. 10 builds per run, 2 runs:
@@ -613,7 +616,7 @@ Raw data: [results/builds.csv](results/builds.csv).
 **The same build also answers differently depending on what is in the server's cache.** MariaDB
 keeps the HNSW graph in an in-memory cache of at most `mhnsw_max_cache_size` bytes (16 MiB by
 default). Right after a restart, the first pass over the 60 questions found fewer true neighbours
-than the passes after it. Experiment E-7 ([quantrag/restart_effect.py](quantrag/restart_effect.py),
+than the passes after it. An experiment ([quantrag/restart_effect.py](quantrag/restart_effect.py),
 `make restart-effect`) starts each condition from `docker compose restart db` and runs 4 passes at
 `mhnsw_ef_search` 10. We wrote down beforehand what a cache effect would look like: a lower first
 pass, no drop after a wide warm-up, and lower recall throughout with a small cache.
@@ -635,8 +638,8 @@ measures 13.6 MB for ours).
 ### 5. Query traps
 
 **Several natural ways of writing the search silently lose the index.** They still return correct
-rows, by comparing every row and sorting, so the mistake does not show in the results. Experiment
-E-8 ([quantrag/traps.py](quantrag/traps.py), `make traps`, `EXPLAIN` on `chunks` alone, 2 runs,
+rows, by comparing every row and sorting, so the mistake does not show in the results. An experiment
+([quantrag/traps.py](quantrag/traps.py), `make traps`, `EXPLAIN` on `chunks` alone, 2 runs,
 same plans):
 
 | `ORDER BY` ... | Vector index used |
@@ -655,7 +658,7 @@ rounding for display in the select list is fine, but an alias of a rounded value
 `ORDER BY` is the rounded value (tutorial step 4). Our first notes blamed the join; isolating the
 cases showed it was the rounding.
 
-**A join that sorts by distance takes a slower path that is exact.** Experiment E-14
+**A join that sorts by distance takes a slower path that is exact.** An experiment
 ([quantrag/join_path.py](quantrag/join_path.py), `make join-path`, 2 runs with identical recall):
 recall@10 against the exact scan for the 60 questions.
 
@@ -674,7 +677,7 @@ join form trades about 2.5 ms for exact results, which is also why filtered sear
 
 **Converting the query vector inside `ORDER BY` made the exact search about 100 times slower.**
 With `VEC_FromText(?)` in the statement, the exact search took a median of 656 and 658 ms in two
-runs; binding a vector converted once beforehand took 6.7 ms (E-8, 10 questions,
+runs; binding a vector converted once beforehand took 6.7 ms (`make traps`, 10 questions,
 [results/traps.csv](results/traps.csv)). The index search barely notices (0.82 to 0.88 ms against
 0.40 to 0.66 ms), because it computes few distances. We suspect the text is converted again for
 every row compared, but have not proven it. Every timed statement in this project therefore binds a
@@ -685,7 +688,7 @@ vector converted once.
 Long articles have many chunks, so the 5 nearest passages often come from only one or two articles.
 `--mode diverse` keeps each article's best passage among the 50 nearest, so its top 5 names five
 articles: one window function over the derived table, shown in [sql/examples.sql](sql/examples.sql)
-step 10. Experiment E-4 ([quantrag/diversity.py](quantrag/diversity.py), `make diversity`, 2
+step 10. An experiment ([quantrag/diversity.py](quantrag/diversity.py), `make diversity`, 2
 runs, identical; the 50 candidates were fixed before the run):
 
 | Distinct articles in the plain top 5 | 1 | 2 | 3 | 4 | 5 |
@@ -750,7 +753,7 @@ there is no second system to keep in sync.
 
 ## Where MariaDB is the worse home
 
-Experiment E-12 ([quantrag/native_cost.py](quantrag/native_cost.py), `make native-cost`, 2 runs on
+An experiment ([quantrag/native_cost.py](quantrag/native_cost.py), `make native-cost`, 2 runs on
 scratch copies of `chunks`) measures what the vector index costs. Both copies keep the `FULLTEXT`
 and `word_count` indexes, so the difference is the vector index.
 

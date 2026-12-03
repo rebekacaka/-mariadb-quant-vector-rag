@@ -1,4 +1,4 @@
-"""Experiment E-14: the same vector index, two statement shapes, two different searches.
+"""Experiment: the same vector index, two statement shapes, two different searches.
 
 Both statements below take the 10 passages nearest to a question, and ``EXPLAIN`` shows both
 reading ``chunks`` through the vector index (``key = embedding``):

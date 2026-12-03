@@ -13,7 +13,7 @@ database or the embedding model (``tests/test_search_args.py``). What it enforce
 - ``--strategy`` applies only when a filter is given; it says how the filter is applied
   (``quantrag.queries``): ``index`` (filter in the statement, the optimizer may use the vector
   index), ``exact`` (scan without the index), ``oversample`` (N nearest through the index, then
-  filter; can return fewer than k rows) or ``auto`` (the default, chosen by experiment E-3:
+  filter; can return fewer than k rows) or ``auto`` (the default, chosen by ``make filters``:
   the same as ``index``).
 
 Whether a ``--category`` exists is checked later against the database, because the list of

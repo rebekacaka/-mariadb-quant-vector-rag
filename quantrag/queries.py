@@ -7,7 +7,7 @@ the SQL client with a stored vector in ``@q`` (``sql/examples.sql`` shows the sa
 - ``VECTOR_SQL``: the k nearest chunks, taken in a derived table so the HNSW vector index answers
   them, then joined to ``articles``. This is the fast, approximate form: the ``LIMIT`` reaches the
   index. Written as a plain join with no derived table, the index is still used but the search
-  becomes exact and about ten times slower (experiment E-14, ``quantrag.join_path``).
+  becomes exact and about ten times slower (``quantrag.join_path``, ``make join-path``).
 - ``FILTERED_INDEX_SQL`` (strategy *index*): the filter sits in the ``WHERE`` and the optimizer
   is free to choose. MariaDB 11.8 reads the vector index in distance order and drops the rows the
   filter rejects (``EXPLAIN``: ``key = embedding``, ``Using where``). Whether that still returns
@@ -28,7 +28,7 @@ it) turns the plan into a full scan and sort. Round in the ``SELECT`` list, neve
   a derived table, ``ROW_NUMBER() OVER (PARTITION BY article_id ORDER BY distance)`` numbers the
   chunks of each article, and only each article's best chunk is kept. Long articles have many
   chunks, so a plain top 5 can be filled by one article; this mode shows 5 different articles
-  (experiment E-4, ``quantrag.diversity``, measures whether that helps).
+  (``quantrag.diversity``, ``make diversity``, measures whether that helps).
 
 The third filter, ``--linked-from TITLE``, keeps passages of articles that the article TITLE links
 to on Wikipedia (``article_links``, loaded by ``quantrag.links``): an ``EXISTS`` subquery on a
@@ -182,7 +182,7 @@ WHERE (%s IS NULL OR a.category = %s)
                              WHERE s.title = %s AND l.to_article_id = c.article_id))
 """
 
-# chunks the diverse mode chooses from; fixed before E-4 (quantrag.diversity) was run
+# chunks the diverse mode chooses from; fixed before quantrag.diversity was run
 DIVERSE_CANDIDATES = 50
 
 # oversample factor of the oversample strategy: 5 x 20 = 100 candidates from the index

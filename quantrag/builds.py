@@ -1,4 +1,4 @@
-"""Experiment E-13: how much does the result of a vector search depend on the index build?
+"""Experiment: how much does the result of a vector search depend on the index build?
 
 MariaDB builds its HNSW vector index as rows are inserted, linking each new vector into a layered
 graph. Two loads of exactly the same rows can produce different graphs, and an approximate search

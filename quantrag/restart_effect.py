@@ -1,4 +1,4 @@
-"""Experiment E-7: is the lower recall right after a server restart a cache effect?
+"""Experiment: is the lower recall right after a server restart a cache effect?
 
 MariaDB keeps the HNSW graph of a vector index in an in-memory cache of at most
 ``mhnsw_max_cache_size`` bytes (16 MiB by default; our index is 13.6 MB on disk). Earlier we saw

@@ -1,4 +1,4 @@
-"""Experiment E-4: does showing one passage per article (``--mode diverse``) find more answers?
+"""Experiment: does showing one passage per article (``--mode diverse``) find more answers?
 
 The worry behind the diverse mode: long articles have many chunks, so the 5 nearest
 passages can all come from one or two articles and push the correct article out of the list. The

@@ -1,19 +1,19 @@
-"""Experiment E-5: does a denser HNSW graph (larger ``M``) buy recall, and at what cost?
+"""Experiment: does a denser HNSW graph (larger ``M``) buy recall, and at what cost?
 
 ``M`` is the number of links each node of MariaDB's HNSW graph keeps per layer
 (``VECTOR INDEX ... M=6``; the server default is 6). More links make the graph easier to navigate,
 so a search finds more of the true neighbours, but every insert has to choose and store more links,
 and the index grows. This script measures that trade-off for M = 6, 16 and 32.
 
-Because every build of the index is a different graph (experiment E-13, ``quantrag.builds``), one
+Because every build of the index is a different graph (``quantrag.builds``), one
 build per ``M`` would mix the effect of ``M`` with the luck of the build. So each ``M`` is built
-``BUILDS`` times per run, ``RUNS`` runs, exactly as E-13 builds: a scratch table
+``BUILDS`` times per run, ``RUNS`` runs, exactly as ``quantrag.builds`` builds: a scratch table
 ``CREATE TABLE chunks_build LIKE chunks``, its still-empty vector index replaced by one with the
 chosen ``M``, then ``INSERT ... SELECT * FROM chunks`` over a new connection. The real ``chunks``
 table (``M=6``) is never altered, so nothing has to be restored afterwards.
 
 We chose this over altering ``chunks`` for each ``M`` and restoring ``M=6`` at the end (one build
-each), because E-13 (``quantrag.builds``) showed one build per setting cannot separate ``M`` from
+each), because ``quantrag.builds`` showed one build per setting cannot separate ``M`` from
 build noise, at the cost of copying the 5,103 rows once per build.
 
 Per build: the insert time with the index (``load_s``), the size of the HNSW tablespace, and, for

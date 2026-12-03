@@ -15,7 +15,7 @@ How a search runs:
      distance order and drops rows the filter rejects, until k rows pass), ``exact`` (scan every
      admitted row, index off) or ``oversample`` (k x 20 nearest through the index, then filter;
      shown for comparison, it can return fewer than k rows). ``auto`` (default) is ``index``:
-     in experiment E-3 it kept recall@5 at 1.0 for every one of 13 filters;
+     in ``make filters`` it kept recall@5 at 1.0 for every one of 13 filters;
    - ``--mode hybrid``: vector and ``FULLTEXT`` keyword rankings fused by reciprocal rank fusion;
    - ``--mode diverse``: like ``vector``, but at most one passage per article (the best one among
      the 50 nearest), so one long article cannot fill the whole list.
@@ -82,7 +82,7 @@ def choose_statement(args: SearchArgs, vector: bytes) -> Tuple[str, Tuple[Any, .
         return FILTERED_EXACT_SQL, filtered_params(vector, args.category, args.min_words, args.k,
                                                    args.linked_from)
     if args.strategy in ("auto", "index"):
-        # auto follows E-3 (results/filters.csv): MariaDB's own index-then-filter plan kept recall
+        # auto follows make filters (results/filters.csv): MariaDB's own index-then-filter plan kept recall
         # at 1.0 for every filter, while oversampling lost up to 85% of the true top 5
         return FILTERED_INDEX_SQL, filtered_params(vector, args.category, args.min_words, args.k,
                                                    args.linked_from)
