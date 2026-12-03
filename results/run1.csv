@@ -1,0 +1,61 @@
+question,category,recall,hit1,hit5,margin,exact_ms,index_ms
+Why does implied volatility plotted against strike curve upward at both ends instead of staying flat?,definition,1.0,0,1,-0.008492061040324628,658.0732889997307,1.076001994078979
+How do quants use a Kalman filter to estimate a hedge ratio between two assets that drifts over time?,definition,1.0,1,1,,652.3516459856182,1.4320220216177404
+"If I have a real edge on a bet, what fraction of my bankroll should I stake each time so my money grows fastest without going broke?",definition,0.7,1,1,,656.5817139926367,1.4135559904389083
+"Why do risk-parity funds hold so many bonds and then use leverage, and what exactly are they trying to equalize?",definition,1.0,1,1,,652.0627609861549,1.114231999963522
+"When I build a portfolio, how do I find the mixes where I can't get more expected return without also taking more risk?",definition,1.0,0,0,-0.07160417203557878,648.3950859983452,1.0954609897453338
+Why does the ordinary chain rule need an extra second-derivative term when the variable follows a random process?,definition,1.0,0,1,-0.014671122525014568,655.6180969928391,1.48307197378017
+Two stocks are highly correlated but the gap between their prices keeps drifting away; what property should I test for before pairs trading them?,definition,0.9,0,0,-0.08873488677237151,646.6943919949699,0.9946269856300205
+How do market makers make money if they always stand ready to both buy and sell?,definition,1.0,0,1,0.12877749455693666,653.9305339974817,1.1062230041716248
+"What is a dark pool, and is it legal for big funds to trade where nobody can see their orders?",definition,0.9,1,1,,662.3452399799135,1.7881680105347186
+"Is quantitative easing just printing money, or does the central bank do something different?",definition,1.0,1,1,0.12769921221905645,722.9371400026139,0.9852059883996844
+"Is there a simple formula that says where the central bank's policy rate should be, given current inflation and the output gap?",definition,1.0,1,1,,725.0395659939386,1.0541939991526306
+"What actually happens in a bank stress test, and what does it mean if a bank fails one?",definition,0.9,1,1,,749.7974860016257,1.9116870244033635
+"Why are futures settled against the exchange every day through margin, when a forward with my bank only pays out at maturity?",near_synonym,1.0,1,1,0.046890683721910964,910.2400970004965,1.0989019938278943
+How can a model where volatility is just a fixed function of the stock price and time still match every option price on the surface?,near_synonym,1.0,1,1,0.007758551786809287,770.6393059925176,1.246918982360512
+Which short-rate model puts a square root on the rate in the volatility term so that rates can't go below zero?,near_synonym,0.9,1,1,0.03597092138627345,734.7293139901012,1.0602940164972097
+"Why do we model stock prices with the exponential version of Brownian motion instead of plain Brownian motion, which can go negative?",near_synonym,1.0,0,1,0.05809763238866261,778.9039259951096,1.0463669896125793
+"Is there a version of the Sharpe ratio that only counts downside volatility, so big up days don't hurt a fund's score?",near_synonym,1.0,0,0,-0.07796393916483968,745.303325005807,1.0474760201759636
+"In CAPM, which line plots the expected return of a single stock against its beta rather than against standard deviation?",near_synonym,1.0,0,0,0.03148255220874541,683.1736270105466,0.9841040009632707
+"Why can I buy an exchange-traded fund at any moment during the trading day, while my regular mutual fund only fills once at the end-of-day price?",near_synonym,0.8,0,1,-0.012461880946293302,725.2006159978919,1.1334650043863803
+"Is statistical arbitrage just pairs trading scaled up to hundreds of stocks, and why isn't it risk-free like true arbitrage?",near_synonym,1.0,0,1,0.08064222845097646,739.8863070120569,1.1327180254738778
+Why did my market order fill a few cents worse than the price I saw when I clicked buy?,near_synonym,0.9,0,0,-0.0019550743129624903,730.7620810170192,1.1590869980864227
+"Is tail risk just another name for a black swan, or is it something you can actually measure and hedge?",near_synonym,1.0,1,1,0.035744705982858394,691.9473849993665,1.8315459892619401
+"If interest rates rise by one percentage point, roughly how much will my bond fund lose, and which number on the fact sheet tells me?",near_synonym,0.5,0,0,-0.014032936148935193,668.7584570026956,1.3863570056855679
+"Why do people say value at risk is not a coherent measure, and which properties must a risk measure have to qualify?",near_synonym,1.0,1,1,0.06591412838670441,689.083623001352,1.0796159913297743
+"When a corporate bond is quoted at 150 basis points over Treasuries, what is that spread actually measuring?",polysemy,0.8,1,1,0.07045554703074652,670.7348859927151,0.9163880022242665
+"Do hedge funds actually hedge anything, or is the name just a leftover from history?",polysemy,1.0,1,1,0.03842311434261114,851.7909900110681,1.0610489989630878
+Why is a credit default swap called a swap when it works more like an insurance policy?,polysemy,1.0,0,1,-0.012308760829494947,671.7664320021868,1.0475919989403337
+"What does it mean when a bank has a liquidity problem even though it is solvent, like Silicon Valley Bank in 2023?",polysemy,0.5,0,1,0.0042036783484320495,665.5391539970879,1.223858998855576
+"What does a 'normal' yield curve look like, and how is it different from an inverted one?",polysemy,1.0,1,1,0.13573257586540866,652.0375079999212,1.962133013876155
+How do you bootstrap a zero-coupon curve from deposit rates and swap rates?,polysemy,1.0,1,1,0.07135883221531092,669.2689849878661,1.0352859972044826
+What does it mean when an options trader says they are long gamma or long convexity?,polysemy,0.8,1,1,0.07783221883945002,664.0717340051197,1.213851006468758
+"Can I get a margin call if I only buy calls and puts, or does that only happen when I borrow from my broker?",polysemy,1.0,0,1,0.10179547356852503,662.0249260158744,1.1283549829386175
+"What does the beta parameter control in the SABR model, and how should I pick it?",polysemy,1.0,1,1,0.10929824705844216,658.1351599888876,1.121630019042641
+Why is arbitrage pricing theory called 'arbitrage' when it is really a multi-factor model of expected returns?,polysemy,1.0,1,1,0.03385206569475485,668.8317680091131,1.0957609920296818
+"What is the 3% leverage ratio that banks must meet, and why does it sit alongside the risk-weighted capital rules?",polysemy,1.0,0,1,-0.006273876105691523,669.7984499915037,1.0541939991526306
+What actually sets the exchange rate between the euro and the dollar from day to day?,polysemy,1.0,1,1,0.16923377626294933,717.5656390027143,1.4772099966648966
+"What do ITM, ATM and OTM mean on an options chain?",acronym,1.0,1,1,,742.5906930002384,2.1189500112086535
+"What is IV crush, and why did my calls lose value after earnings even though the stock went up?",acronym,0.6,0,0,0.03066247809445055,788.6112890264485,1.0310689976904541
+"What is the difference between the P measure and the Q measure, and when do you use each?",acronym,0.1,0,0,,681.7107230017427,1.0623910056892782
+What does dW_t stand for in an equation like dS = μS dt + σS dW_t?,acronym,0.9,0,0,0.002599637901077423,757.9984779877122,1.059908012393862
+"What is GARCH(1,1), and why is it the default model for forecasting volatility?",acronym,1.0,0,1,-0.027595880297653586,788.9664139947854,0.980988988885656
+"What is CVaR, and how is it different from plain VaR?",acronym,0.9,0,0,-0.13652655273283554,896.4091519883368,1.3401919859461486
+"What does the EMH claim, and does its weak form really rule out technical analysis?",acronym,1.0,0,1,-0.016652092761524906,673.9445760031231,1.7902299878187478
+"What is SOFR, and why did it replace LIBOR?",acronym,1.0,1,1,0.054404802411994524,668.3917859918438,1.2128119997214526
+What does PPP mean when economists compare GDP across countries?,acronym,1.0,1,1,0.002053072176542048,663.9729280141182,1.210902992170304
+"What is an OU process, and why is it used to model a spread that keeps reverting?",acronym,0.6,1,1,0.03169012475074984,864.2359859950375,1.01911200908944
+"What is a CLOB, and how does price-time priority decide which order gets filled first?",acronym,1.0,1,1,0.17698057289834856,891.6835520067252,0.9227669797837734
+"What counts as HFT, and is it any different from ordinary algo trading?",acronym,1.0,1,1,0.004491673594787415,871.3461160077713,1.7423680110368878
+"If inflation falls from 8% to 4%, is that deflation, or does deflation only mean prices actually going down?",direction,1.0,1,1,0.026624497277516035,744.5613509917166,1.1470309982541949
+"Which option gives me the right to sell rather than buy at a fixed price, so it gains when the stock drops?",direction,1.0,0,1,0.03689280258274008,864.2939949932043,1.0681280109565705
+Why can't diversification remove all of a portfolio's risk; what part stays no matter how many stocks I hold?,direction,1.0,0,0,-0.059116988352325595,675.5147800140548,0.8382420055568218
+What do you call a fund that doesn't try to beat the market and just tracks an index?,direction,1.0,0,1,0.05775124491971306,667.53870001412,1.0380729800090194
+My deposit pays 10% but inflation is 7%; what do you call the 10% figure that isn't adjusted for inflation?,direction,1.0,1,1,0.023297628899092815,717.1949420007877,1.2493729882407933
+How can I profit from a stock falling without buying put options?,direction,1.0,0,0,-0.0643457565508202,681.3573010149412,1.0557700006756932
+"Which information problem arises before a contract is signed, from hidden characteristics, rather than from hidden behaviour afterwards?",direction,0.8,1,1,0.05474827697174367,766.0822680045385,0.8370720024686307
+Is there a strategy that bets recent winners keep winning instead of drifting back to their average?,direction,0.3,0,1,0.025695964720528708,697.1326029743068,0.9283969993703067
+Which kind of policy is about government taxes and spending rather than the central bank setting interest rates?,direction,1.0,1,1,0.07923969911344697,699.2444210045505,0.8270260004792362
+Why do stock returns have far more extreme days than a bell curve would predict?,direction,0.5,0,0,0.09130183780483336,685.0382270058617,1.2548579834401608
+What does it mean when a bond or derivative trades directly between dealers instead of on an exchange?,direction,1.0,0,0,0.006702314918406449,688.0773979937658,1.11521000508219
+"If a market has no arbitrage opportunities, why does that guarantee a pricing measure under which discounted prices are martingales?",direction,1.0,0,1,0.0020557686359856664,690.2542609896045,0.9961870091501623
