@@ -1,4 +1,4 @@
-.PHONY: setup db schema ingest questions search eval atlas sweep filters builds reproduce test clean
+.PHONY: setup db schema ingest questions search eval atlas sweep filters builds join-path reproduce test clean
 
 VENV = .venv
 PY = $(VENV)/bin/python
@@ -60,12 +60,18 @@ filters: db $(VENV)
 builds: db $(VENV)
 	$(PY) -m quantrag.builds $(NAME)
 
+# Same index, two statement shapes, E-14: recall and time of chunks-only vs join across
+# mhnsw_ef_search, 2 runs: results/join_path[_$(NAME)].csv
+join-path: db $(VENV)
+	$(PY) -m quantrag.join_path $(NAME)
+
 # Regenerate every core result into *_$(REPRO) files next to the committed ones.
 reproduce: questions
 	$(PY) -m quantrag.evaluate $(REPRO)
 	$(PY) -m quantrag.atlas $(REPRO)
 	$(PY) -m quantrag.sweep $(REPRO)
 	$(PY) -m quantrag.filters $(REPRO)
+	$(PY) -m quantrag.join_path $(REPRO)
 
 clean:
 	docker compose down -v
