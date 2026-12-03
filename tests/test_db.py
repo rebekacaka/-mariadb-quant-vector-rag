@@ -3,7 +3,8 @@
 Unit tests check the Python around the database; these check what only the database can show:
 that the statements in ``quantrag.queries`` use the HNSW vector index (or, for the known trap, do
 not), that the foreign keys protect the ground truth, that a rollback leaves nothing behind, and
-that MariaDB enforces the vector dimension.
+that MariaDB enforces the vector dimension. Two more check that the application user the project
+connects as (``quantrag.app_user``) cannot change a server setting or read the server's user table.
 
 Plans are chosen by cost, and some depend on the size of the tables: on these 30 rows a join of
 ``chunks`` with ``articles`` starts from the 3 articles instead of the vector index, while on the full
@@ -280,3 +281,20 @@ def test_deleting_a_rival_keeps_the_question(cursor: Cursor) -> None:
 def test_a_vector_of_the_wrong_dimension_is_refused(cursor: Cursor) -> None:
     with pytest.raises(pymysql.err.MySQLError):
         cursor.execute(INSERT_CHUNK_SQL, (1, "Introduction", 3, "Too short", 99, "[1.0,2.0,3.0]"))
+
+
+# the application user (quantrag/app_user.py) holds no server-wide privilege
+SET_GLOBAL_SQL = "SET GLOBAL mhnsw_max_cache_size = DEFAULT"
+SERVER_USERS_SQL = "SELECT COUNT(*) FROM mysql.user"
+
+
+def test_the_application_user_cannot_change_server_settings(cursor: Cursor) -> None:
+    with pytest.raises(pymysql.err.MySQLError) as error:
+        cursor.execute(SET_GLOBAL_SQL)
+    assert error.value.args[0] == 1227        # access denied; you need SUPER or a similar privilege
+
+
+def test_the_application_user_cannot_read_the_server_user_table(cursor: Cursor) -> None:
+    with pytest.raises(pymysql.err.MySQLError) as error:
+        cursor.execute(SERVER_USERS_SQL)
+    assert error.value.args[0] == 1142        # SELECT command denied for table user

@@ -81,6 +81,18 @@ def score(cursor: Cursor, questions: List[Question]) -> Dict[str, float]:
             "hit5": statistics.mean(hit5), "median_ms": statistics.median(times)}
 
 
+def hnsw_bytes() -> int:
+    """Size of the scratch table's HNSW tablespace. INNODB_SYS_TABLESPACES is a server-wide view
+    that needs the PROCESS privilege, which the application user does not hold, so this one read
+    connects as root (quantrag.db)."""
+    conn = connect(admin=True)
+    with conn.cursor() as cursor:
+        cursor.execute(INDEX_BYTES_SQL)
+        row = cursor.fetchone()
+    conn.close()
+    return int(row[0]) if row else 0
+
+
 def build_and_score(questions: List[Question], index_ddl: Optional[str] = None,
                     ef_values: Sequence[int] = EF_VALUES) -> Tuple[float, int, Dict[int, Dict[str, float]]]:
     """One fresh build on a new connection.
@@ -100,9 +112,7 @@ def build_and_score(questions: List[Question], index_ddl: Optional[str] = None,
         cursor.execute(FILL_BUILD_SQL)
         conn.commit()
         load_s = time.perf_counter() - start
-        cursor.execute(INDEX_BYTES_SQL)
-        size_row = cursor.fetchone()
-        index_bytes = int(size_row[0]) if size_row else 0
+        index_bytes = hnsw_bytes()
         scores: Dict[int, Dict[str, float]] = {}
         for ef in ef_values:
             cursor.execute(SET_EF_SQL, (ef,))

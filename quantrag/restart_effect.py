@@ -70,6 +70,16 @@ def restart() -> Connection:
     return connect()
 
 
+def set_global(sql: str) -> None:
+    """Run a fixed ``SET GLOBAL`` statement as root: the application user holds no server-wide
+    privilege (quantrag.db). The variable is global-only, so the connection that sets it does not
+    have to be the one that searches."""
+    conn = connect(admin=True)
+    with conn.cursor() as cursor:
+        cursor.execute(sql)
+    conn.close()
+
+
 def one_pass(cursor: Cursor, ef: int, vectors: List[bytes], truth: List[List[int]]) -> Tuple[float, float]:
     cursor.execute(SET_EF_SQL, (ef,))
     recalls: List[float] = []
@@ -108,7 +118,7 @@ def main() -> None:
                 conn = restart()
                 cursor = conn.cursor()
                 if condition == "small_cache":
-                    cursor.execute(SET_CACHE_MIN_SQL)
+                    set_global(SET_CACHE_MIN_SQL)
                 if condition == "wide_warmup":
                     recall, ms = one_pass(cursor, WIDE_EF, vectors, truth)
                     results.append({"run": run, "condition": condition, "pass": 0,
@@ -121,13 +131,10 @@ def main() -> None:
                                     "ef_search": EF, "recall": round(recall, 4),
                                     "median_ms": round(ms, 3)})
                     print(results[-1])
-                cursor.execute(SET_CACHE_DEFAULT_SQL)
+                set_global(SET_CACHE_DEFAULT_SQL)
                 conn.close()
     finally:
-        conn = connect()                      # never leave the small cache behind
-        with conn.cursor() as cur:
-            cur.execute(SET_CACHE_DEFAULT_SQL)
-        conn.close()
+        set_global(SET_CACHE_DEFAULT_SQL)     # never leave the small cache behind
 
     os.makedirs("results", exist_ok=True)
     with open(out_path, "w", encoding="utf-8", newline="") as f:

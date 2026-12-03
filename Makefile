@@ -1,4 +1,4 @@
-.PHONY: setup db schema ingest links questions search eval atlas sweep filters builds m-sweep diversity join-path traps restart-effect native-cost examples charts check-numbers reproduce test test-db clean
+.PHONY: setup db user schema ingest links questions search eval atlas sweep filters builds m-sweep diversity join-path traps restart-effect native-cost examples charts check-numbers reproduce test test-db clean
 
 VENV = .venv
 PY = $(VENV)/bin/python
@@ -10,7 +10,7 @@ NAME ?=
 # Run name used by `make reproduce`, so it never overwrites the committed results.
 REPRO ?= repro
 
-setup: $(VENV) ingest links questions
+setup: $(VENV) user ingest links questions
 
 $(VENV): requirements.txt
 	python3 -m venv $(VENV)
@@ -20,22 +20,29 @@ $(VENV): requirements.txt
 .env:
 	cp .env.example .env
 
+# An .env from before the application user existed gets a random password for it; the value is
+# written to .env, never printed.
 db: .env
+	@grep -q '^MARIADB_PASSWORD=' .env || printf '\nMARIADB_PASSWORD=%s\n' "$$(python3 -c 'import secrets; print(secrets.token_hex(16))')" >> .env
 	docker compose up -d --wait
+
+# The application user every module connects as: rights on the quantrag databases only.
+user: db $(VENV)
+	$(PY) -m quantrag.app_user
 
 schema: db
 	$(SQL) < sql/01_schema.sql
 	$(SQL) < sql/02_word_count_index.sql
 
-ingest: schema $(VENV)
+ingest: schema user $(VENV)
 	$(PY) -m quantrag.ingest
 
 # Links between corpus articles, from the committed snapshot data_quant/links.jsonl
-links: db $(VENV)
+links: user $(VENV)
 	$(PY) -m quantrag.links
 
 # Load data_quant/questions.csv into the questions table (needs the articles loaded first).
-questions: db $(VENV)
+questions: user $(VENV)
 	$(PY) -m quantrag.load_questions
 
 search: $(VENV)
@@ -97,7 +104,7 @@ native-cost: db $(VENV)
 
 # The README tutorial as one script (no Python needed); output kept in results/examples.txt
 examples: db
-	docker compose exec -T db sh -c 'mariadb -uroot -p"$$MARIADB_ROOT_PASSWORD" --default-character-set=utf8mb4 --table --verbose "$$MARIADB_DATABASE"' < sql/examples.sql > results/examples.txt
+	docker compose exec -T db sh -c 'mariadb -u"$$MARIADB_USER" -p"$$MARIADB_PASSWORD" --default-character-set=utf8mb4 --table --verbose "$$MARIADB_DATABASE"' < sql/examples.sql > results/examples.txt
 	cat results/examples.txt
 
 # Regenerate every core result into *_$(REPRO) files next to the committed ones.
@@ -130,6 +137,6 @@ test: $(VENV)
 
 # Integration tests against the running server, in a scratch database quantrag_test built from
 # tests/fixtures/mini_corpus.json (the quantrag database is not touched)
-test-db: db $(VENV)
+test-db: user $(VENV)
 	$(PY) -m pip install -q -r requirements-dev.txt
 	$(PY) -m pytest tests/test_db.py -m db -v

@@ -9,9 +9,20 @@ creates ``.env`` from ``.env.example``.
 ``connect()`` then opens a PyMySQL connection to the MariaDB container on 127.0.0.1 with:
 
 - ``MARIADB_PORT``: 3307 by default, so it does not clash with a MariaDB already on 3306;
-- ``MARIADB_ROOT_PASSWORD`` and ``MARIADB_DATABASE`` (``quantrag``);
+- the application user ``MARIADB_USER`` (``quantrag`` by default) and ``MARIADB_PASSWORD``, and the
+  database ``MARIADB_DATABASE`` (``quantrag``);
 - the ``utf8mb4`` character set, so every character in the articles (Greek letters, the
   mathematical minus sign) is stored as written.
+
+The application user has rights on the ``quantrag`` and ``quantrag_test`` databases only
+(``quantrag.app_user`` creates it during ``make setup``): it can read and write the tables and
+create the scratch tables of the experiments, but cannot change server settings or read other
+databases. ``connect(admin=True)`` connects as ``root`` instead (``MARIADB_ROOT_PASSWORD``); only
+three places need it, and each says why: the size of the hidden HNSW tablespace
+(``quantrag.builds``, ``quantrag.native_cost``, which read ``INNODB_SYS_TABLESPACES``, a
+server-wide view) and ``SET GLOBAL mhnsw_max_cache_size`` (``quantrag.restart_effect``). We chose
+a separate user over connecting as root everywhere because a bug in the search or ingest code then
+cannot reach beyond the project's own tables, at the cost of one more password in ``.env``.
 
 Every other module gets its connection from here, so the credentials exist in exactly one place,
 ``.env``, which git never sees.
@@ -20,9 +31,12 @@ Usage: .venv/bin/python -m quantrag.db   (lists the tables: a quick check that t
 """
 
 import os
+from typing import Mapping, Tuple
 
 import pymysql
 from pymysql.connections import Connection
+
+DEFAULT_APP_USER = "quantrag"
 
 
 def load_env(path: str = ".env") -> None:
@@ -39,13 +53,24 @@ def load_env(path: str = ".env") -> None:
             os.environ.setdefault(key, value)
 
 
-def connect() -> Connection:
+def credentials(admin: bool, environ: Mapping[str, str]) -> Tuple[str, str]:
+    """(user, password) for the application user, or for root when ``admin`` is true.
+
+    A missing password raises ``KeyError`` naming the variable, so the error says what to set.
+    """
+    if admin:
+        return "root", environ["MARIADB_ROOT_PASSWORD"]
+    return environ.get("MARIADB_USER", DEFAULT_APP_USER), environ["MARIADB_PASSWORD"]
+
+
+def connect(admin: bool = False) -> Connection:
     load_env()
+    user, password = credentials(admin, os.environ)
     return pymysql.connect(
         host="127.0.0.1",
         port=int(os.environ["MARIADB_PORT"]),
-        user="root",
-        password=os.environ["MARIADB_ROOT_PASSWORD"],
+        user=user,
+        password=password,
         database=os.environ["MARIADB_DATABASE"],
         charset="utf8mb4",
     )

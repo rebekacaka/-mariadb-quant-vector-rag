@@ -1,7 +1,10 @@
-"""Unit tests for ``quantrag.db.load_env``: reading ``.env`` without a database.
+"""Unit tests for ``quantrag.db``: reading ``.env`` and choosing the user, without a database.
 
 ``load_env`` must not overwrite a variable the shell already set, must skip comments and blank
 lines, must keep an ``=`` inside a value, and must accept a missing file (CI has no ``.env``).
+
+``credentials`` must pick the application user unless root is asked for, and name a missing
+password.
 
 Usage: .venv/bin/python -m pytest tests/test_db_env.py -v
 """
@@ -11,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from quantrag.db import load_env
+from quantrag.db import credentials, load_env
 
 
 def test_reads_values_and_skips_comments(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -36,3 +39,18 @@ def test_shell_value_wins(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
 
 def test_missing_file_is_not_an_error(tmp_path: Path) -> None:
     load_env(str(tmp_path / "no_such.env"))
+
+
+def test_application_user_is_the_default() -> None:
+    env = {"MARIADB_PASSWORD": "app", "MARIADB_ROOT_PASSWORD": "root-secret"}
+    assert credentials(False, env) == ("quantrag", "app")
+    assert credentials(False, {**env, "MARIADB_USER": "other"}) == ("other", "app")
+
+
+def test_admin_connects_as_root() -> None:
+    assert credentials(True, {"MARIADB_ROOT_PASSWORD": "r"}) == ("root", "r")
+
+
+def test_missing_application_password_names_the_variable() -> None:
+    with pytest.raises(KeyError, match="MARIADB_PASSWORD"):
+        credentials(False, {"MARIADB_ROOT_PASSWORD": "r"})

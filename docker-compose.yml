@@ -5,6 +5,9 @@ services:
     environment:
       MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:?set it in .env}
       MARIADB_DATABASE: ${MARIADB_DATABASE:-quantrag}
+      # the application user (quantrag/app_user.py sets its rights); `make db` adds the password
+      MARIADB_USER: ${MARIADB_USER:-quantrag}
+      MARIADB_PASSWORD: ${MARIADB_PASSWORD:?run make db once to add it to .env}
     ports:
       - "127.0.0.1:${MARIADB_PORT:-3307}:3306"
     volumes:

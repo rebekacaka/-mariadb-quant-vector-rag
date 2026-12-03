@@ -95,11 +95,17 @@ make search Q="what is value at risk"
 ```
 
 `make setup` creates the virtual environment, creates `.env` from `.env.example` if it is missing,
-starts MariaDB, loads the schema, ingests the articles, loads the links between them and the 60
-evaluation questions. The
-first run downloads the Python packages and the embedding model. Running it again skips articles
-that are already loaded. To choose your own database password, copy `.env.example` to `.env` and
-edit it before the first run.
+starts MariaDB, creates the application user, loads the schema, ingests the articles, loads the
+links between them and the 60 evaluation questions. The first run downloads the Python packages
+and the embedding model. Running it again skips articles that are already loaded. To choose your
+own root password, copy `.env.example` to `.env` and edit it before the first run; the
+application user's password is generated into `.env`.
+
+The code connects as that application user, `quantrag` ([quantrag/app_user.py](quantrag/app_user.py),
+`make user`), which can read and write the `quantrag` and `quantrag_test` databases and create the
+experiments' scratch tables there, but holds no server-wide privilege. Only the schema load and
+three measurements connect as `root`: two read the size of the hidden HNSW tablespace, a
+server-wide view, and one changes `mhnsw_max_cache_size` with `SET GLOBAL`.
 
 To regenerate the results below on your machine (about a minute and a half once the data is loaded):
 
@@ -117,6 +123,7 @@ Each experiment also has its own target:
 
 | Target | Writes | Measures |
 |---|---|---|
+| `make user` | application user `quantrag` | creates it, or resets its password and rights |
 | `make questions` | `questions` table | loads `data_quant/questions.csv` |
 | `make eval NAME=run5` | `results/run5.csv` | recall@10 against an exact scan, hit@1, hit@5, latency |
 | `make atlas NAME=run3` | `results/atlas_run3.csv` | found / confused / missed, vector vs hybrid |
@@ -140,8 +147,8 @@ contain only letters, digits, `_` and `-`.
 ### Tests
 
 ```bash
-make test       # 68 unit tests: chunking, metrics, CLI flags, SQL parameter order; no database
-make test-db    # 15 integration tests against the running server
+make test       # 74 unit tests: chunking, metrics, CLI flags, SQL parameter order; no database
+make test-db    # 17 integration tests against the running server
 ```
 
 `make test-db` builds a separate database, `quantrag_test`, from the schema files and 30 real
@@ -150,8 +157,9 @@ runs every changing test inside a transaction that is rolled back, and drops the
 end; your `quantrag` data is not touched. It checks that the search statements use the vector index
 (and that a rounded sort key and `IGNORE INDEX` do not), that deleting an article removes its
 passages from search, that an article used as a question's correct answer cannot be deleted, that
-deleting a rival keeps the question, that a rollback leaves nothing behind, and that a vector of the
-wrong dimension is refused. Both suites run in GitHub Actions
+deleting a rival keeps the question, that a rollback leaves nothing behind, that a vector of the
+wrong dimension is refused, and that the application user cannot change a server setting or read
+the server's user table. Both suites run in GitHub Actions
 ([.github/workflows/tests.yml](.github/workflows/tests.yml)), the integration tests against a
 MariaDB 11.8 service container, where an unreachable server fails the job instead of skipping.
 
@@ -163,7 +171,7 @@ Run these after [Setup](#setup). They need only the database, no Python. All the
 them one at a time, open the SQL client:
 
 ```bash
-docker compose exec db sh -c 'mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" --default-character-set=utf8mb4 quantrag'
+docker compose exec db sh -c 'mariadb -u"$MARIADB_USER" -p"$MARIADB_PASSWORD" --default-character-set=utf8mb4 quantrag'
 ```
 
 Three ideas first:
@@ -765,8 +773,9 @@ Raw data: [results/native_cost.csv](results/native_cost.csv).
 Not measured, from building the project:
 - There is no built-in hybrid search or score normalisation: we wrote reciprocal rank fusion by hand
   in SQL (tutorial step 8).
-- The local setup connects as `root` to a database bound to localhost only; a shared deployment
-  would need its own user and grants.
+- The database port is bound to localhost only, and the application user's host is `%` because
+  Docker forwards connections from its bridge network; a shared deployment would need TLS and a
+  narrower host.
 
 ## Limitations
 

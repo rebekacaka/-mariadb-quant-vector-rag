@@ -76,7 +76,7 @@ def one_value(cursor: Cursor, sql: str, params: Any = None) -> Any:
     return row
 
 
-def write_cost(cursor: Cursor, run: int) -> List[Dict[str, Any]]:
+def write_cost(cursor: Cursor, admin_cursor: Cursor, run: int) -> List[Dict[str, Any]]:
     rows: List[Dict[str, Any]] = []
     try:
         for sql in DROP_SQL + CREATE_SQL:
@@ -84,7 +84,8 @@ def write_cost(cursor: Cursor, run: int) -> List[Dict[str, Any]]:
         no_index_ms = timed_ms(cursor, FILL_NOIDX_SQL)
         with_index_ms = timed_ms(cursor, FILL_IDX_SQL)
         cursor.connection.commit()
-        table_bytes, vector_index_bytes = one_value(cursor, TABLESPACE_SQL, ("cost_idx", "cost_idx"))
+        # INNODB_SYS_TABLESPACES is server-wide (PROCESS privilege): read as root, see quantrag.db
+        table_bytes, vector_index_bytes = one_value(admin_cursor, TABLESPACE_SQL, ("cost_idx", "cost_idx"))
         (index_length,) = one_value(cursor, INDEX_LENGTH_SQL, ("cost_idx",))
         add_index_ms = timed_ms(cursor, ADD_INDEX_SQL)
         rows += [
@@ -127,19 +128,22 @@ def main() -> None:
     out_path = results_path("native_cost", sys.argv[1] if len(sys.argv) > 1 else None)
     conn = connect()
     cursor = conn.cursor()
+    admin_conn = connect(admin=True)
+    admin_cursor = admin_conn.cursor()
     cursor.execute("SELECT question_text FROM questions ORDER BY question_id")
     texts = [QUERY_PREFIX + row[0] for row in cursor.fetchall()]
     (chunk_count,) = one_value(cursor, COUNT_SQL)
 
     results: List[Dict[str, Any]] = []
     for run in range(1, RUNS + 1):
-        rows = write_cost(cursor, run)
+        rows = write_cost(cursor, admin_cursor, run)
         rows.append({"run": run, "measure": "raw_vectors", "unit": "bytes",
                      "value": int(chunk_count) * DIMENSIONS * FLOAT_BYTES})
         rows += search_time(cursor, run, texts)
         for row in rows:
             print(row)
         results += rows
+    admin_conn.close()
     cursor.close()
     conn.close()
 

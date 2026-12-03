@@ -32,6 +32,9 @@ jobs:
       MARIADB_ROOT_PASSWORD: ci-only
       MARIADB_DATABASE: quantrag
       MARIADB_PORT: "3307"
+      # the tests connect as the application user, as the project code does locally
+      MARIADB_USER: quantrag
+      MARIADB_PASSWORD: ci-only-app
       # fail instead of skip when the server is unreachable, so a broken service is not green
       QUANTRAG_REQUIRE_DB: "1"
     steps:
@@ -41,4 +44,5 @@ jobs:
           python-version: "3.12"
       # the integration tests need no model: the fixture carries stored vectors
       - run: pip install pytest==9.2.0 PyMySQL==1.2.3
+      - run: python -m quantrag.app_user
       - run: python -m pytest tests/test_db.py -m db -v
