@@ -24,7 +24,10 @@ CREATE TABLE IF NOT EXISTS chunks (
   embedding   VECTOR(384) NOT NULL,           -- bge-small-en-v1.5 output size
   UNIQUE KEY (article_id, chunk_index),       -- one passage per position per article
   FULLTEXT KEY (chunk_text),                  -- keyword search for the hybrid experiment
-  FOREIGN KEY (article_id) REFERENCES articles(article_id) ON DELETE CASCADE, -- clean up chunks when article is deleted
+  -- RESTRICT, not CASCADE: a cascade deletes the passages inside InnoDB, past the vector index,
+  -- which then returns too few or no rows near them (make deletes, results/deletes.csv). Delete an
+  -- article's passages first (DELETE FROM chunks WHERE article_id = ?), then the article.
+  CONSTRAINT chunks_article FOREIGN KEY (article_id) REFERENCES articles(article_id) ON DELETE RESTRICT,
   VECTOR INDEX (embedding) M=6 DISTANCE=COSINE -- cosine compares vector direction
 );
 

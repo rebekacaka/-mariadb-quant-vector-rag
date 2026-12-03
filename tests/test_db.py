@@ -3,7 +3,9 @@
 Unit tests check the Python around the database; these check what only the database can show:
 that the statements in ``quantrag.queries`` use the HNSW vector index (or, for the known trap, do
 not), that the foreign keys protect the ground truth, that a rollback leaves nothing behind, and
-that MariaDB enforces the vector dimension and stores a vector bound as raw bytes unchanged. Two more check that the application user the project
+that MariaDB enforces the vector dimension and stores a vector bound as raw bytes unchanged. An
+article that still has passages cannot be deleted (no cascade past the vector index, see
+``sql/01_schema.sql``). Two more check that the application user the project
 connects as (``quantrag.app_user``) cannot change a server setting or read the server's user table.
 
 Plans are chosen by cost, and some depend on the size of the tables: on these 30 rows a join of
@@ -70,6 +72,8 @@ FROM chunks c JOIN articles a ON a.article_id = c.article_id
 WHERE a.title = %s AND c.chunk_index = 0
 """
 COUNT_CHUNKS_OF_SQL = "SELECT COUNT(*) FROM chunks WHERE article_id = %s"
+# passages are deleted directly, never by a cascade, which would bypass the vector index (schema)
+DELETE_PASSAGES_OF_SQL = "DELETE FROM chunks WHERE article_id = %s"
 COUNT_ROWS_SQL = "SELECT (SELECT COUNT(*) FROM articles), (SELECT COUNT(*) FROM chunks)"
 RIVAL_OF_SQL = "SELECT rival_article_id FROM questions WHERE question_text = %s"
 DELETE_ARTICLE_SQL = "DELETE FROM articles WHERE article_id = %s"
@@ -243,13 +247,22 @@ def test_hybrid_search_ranks_the_keyword_match_first(cursor: Cursor) -> None:
 
 # --- the schema protects the data -----------------------------------------------------------------
 
-def test_deleting_an_article_removes_its_passages_from_search(cursor: Cursor) -> None:
+def test_an_article_with_passages_cannot_be_deleted(cursor: Cursor) -> None:
+    with pytest.raises(pymysql.err.IntegrityError) as error:
+        cursor.execute(DELETE_ARTICLE_SQL, (2,))                    # Value at risk
+    assert error.value.args[0] == 1451        # ON DELETE RESTRICT: no cascade past the vector index
+
+
+def test_deleting_passages_directly_keeps_the_index_answering(cursor: Cursor) -> None:
     vector, _ = stored_vector(cursor, "Value at risk")
-    cursor.execute(DELETE_ARTICLE_SQL, (2,))                        # Value at risk
+    cursor.execute(DELETE_PASSAGES_OF_SQL, (2,))
+    cursor.execute(DELETE_ARTICLE_SQL, (2,))
     cursor.execute(COUNT_CHUNKS_OF_SQL, (2,))
     assert cursor.fetchone() == (0,)
     cursor.execute(VECTOR_SQL, vector_params(vector, 10))
-    assert all(r[0] != "Value at risk" for r in cursor.fetchall())
+    titles = [r[0] for r in cursor.fetchall()]
+    assert len(titles) == 10                  # the 20 passages of the other articles still answer
+    assert "Value at risk" not in titles
 
 
 def test_rollback_leaves_nothing_behind(conn: Connection) -> None:
@@ -274,6 +287,7 @@ def test_an_article_used_as_ground_truth_cannot_be_deleted(cursor: Cursor) -> No
 
 def test_deleting_a_rival_keeps_the_question(cursor: Cursor) -> None:
     cursor.execute(INSERT_QUESTION_SQL, ("Why is the curve inverted?", "polysemy", 3, 1))
+    cursor.execute(DELETE_PASSAGES_OF_SQL, (1,))
     cursor.execute(DELETE_ARTICLE_SQL, (1,))
     cursor.execute(RIVAL_OF_SQL, ("Why is the curve inverted?",))
     assert cursor.fetchone() == (None,)       # ON DELETE SET NULL
@@ -310,3 +324,4 @@ def test_the_application_user_cannot_read_the_server_user_table(cursor: Cursor) 
     with pytest.raises(pymysql.err.MySQLError) as error:
         cursor.execute(SERVER_USERS_SQL)
     assert error.value.args[0] == 1142        # SELECT command denied for table user
+
