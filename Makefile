@@ -1,4 +1,4 @@
-.PHONY: setup db schema ingest questions search eval atlas sweep filters builds m-sweep diversity join-path native-cost examples charts reproduce test clean
+.PHONY: setup db schema ingest questions search eval atlas sweep filters builds m-sweep diversity join-path native-cost examples charts reproduce test test-db clean
 
 VENV = .venv
 PY = $(VENV)/bin/python
@@ -103,6 +103,13 @@ charts: $(VENV)
 	$(PY) -m pip install -q -r requirements-dev.txt
 	$(PY) -m scripts.make_charts
 
+# Unit tests: no database, no model download
 test: $(VENV)
 	$(PY) -m pip install -r requirements-dev.txt
-	$(PY) -m pytest tests -v
+	$(PY) -m pytest tests -m "not db" -v
+
+# Integration tests against the running server, in a scratch database quantrag_test built from
+# tests/fixtures/mini_corpus.json (the quantrag database is not touched)
+test-db: db $(VENV)
+	$(PY) -m pip install -q -r requirements-dev.txt
+	$(PY) -m pytest tests/test_db.py -m db -v
