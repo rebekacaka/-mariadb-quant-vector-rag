@@ -7,7 +7,7 @@ Usage: make test
        .venv/bin/python -m pytest tests/test_metrics.py -v
 """
 
-from quantrag.metrics import first_position, verdict
+from quantrag.metrics import first_position, overlap_recall, verdict
 
 
 # make sure positions are 1-based and stop at the first occurrence
@@ -35,3 +35,10 @@ def test_outside_top_five_is_missed() -> None:
 
 def test_rival_outside_top_five_is_missed() -> None:
     assert verdict(correct_pos=None, rival_pos=9) == "missed"
+
+
+def test_overlap_recall() -> None:
+    assert overlap_recall([1, 2, 3, 4, 5], [5, 4, 3, 2, 1]) == 1.0
+    assert overlap_recall([1, 2, 9], [1, 2, 3, 4, 5]) == 0.4      # short result is penalised
+    assert overlap_recall([], [1, 2]) == 0.0
+    assert overlap_recall([7], []) == 1.0

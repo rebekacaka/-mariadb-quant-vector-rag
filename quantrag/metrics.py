@@ -5,8 +5,10 @@
 - ``verdict(correct_pos, rival_pos, k=5)``: ``"confused"`` if the rival article is in the top k
   and ranks above the correct one (or the correct one is not there); otherwise ``"found"`` if the
   correct article is in the top k; otherwise ``"missed"``.
+- ``overlap_recall(found_ids, truth_ids)``: the share of the true top-k chunk ids that a search
+  returned, used by the filtered-search experiment (``quantrag.filters``).
 
-These two rules define the atlas (``quantrag.atlas``). They are kept apart from the SQL so they
+The first two rules define the atlas (``quantrag.atlas``). They are kept apart from the SQL so they
 can be read and tested on their own; ``tests/test_metrics.py`` checks each case.
 
 Usage (as a library):
@@ -14,7 +16,7 @@ Usage (as a library):
     verdict(correct_pos=4, rival_pos=2)       # "confused"
 """
 
-from typing import List, Optional
+from typing import List, Optional, Sequence
 
 # finds the 1-based rank of the first passage belonging to the target article
 # returns None if the article never shows up in the returned list
@@ -36,3 +38,14 @@ def verdict(correct_pos: Optional[int], rival_pos: Optional[int], k: int = 5) ->
     if correct_pos is not None and correct_pos <= k:
         return "found"
     return "missed"
+
+
+def overlap_recall(found_ids: Sequence[int], truth_ids: Sequence[int]) -> float:
+    """Share of ``truth_ids`` that appear in ``found_ids``; 1.0 when the truth is empty.
+
+    The denominator is the size of the truth, not of the result, so a search that returns fewer
+    rows than asked for is penalised for the rows it did not return.
+    """
+    if not truth_ids:
+        return 1.0
+    return len(set(found_ids) & set(truth_ids)) / len(set(truth_ids))
