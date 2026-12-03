@@ -1,6 +1,7 @@
 import re
+from typing import Dict, List, Tuple
 
-def split_paragraphs(text):
+def split_paragraphs(text: str) -> List[str]:
     paragraphs=[]
     for block in text.split("\n\n"): #here split the article into separate chunks evertime it sees two consecutive newline which is how paragraphs are achieved in plain text 
         block=block.strip() #Strips away any leftover leading or trailing spaces, tabs, or single line breaks 
@@ -14,7 +15,7 @@ def split_paragraphs(text):
 #this funtion makes sure to keep formulas clean and intact. AFter formulas are retrieved from Wikipedia, they tend to split into different single lines one after another 
 #hence using a variable run to keep in check how many bad/shot lines pass by in a row and also using a cruical post loop 
 #cheek helps us fix if the article ends with a mathematical equation the final if run>=3 outside the loop ensures the trailing "[formula]" merker still gets added before returning  
-def clean_formulas(text):
+def clean_formulas(text: str) -> str:
     kept = []
     run = 0
     for line in text.split("\n"):
@@ -31,7 +32,7 @@ def clean_formulas(text):
         kept.append("[formula]")
     return "\n".join(kept)
 
-def make_chunks(paragraphs, max_words):
+def make_chunks(paragraphs: List[str], max_words: int) -> List[str]:
     chunks = []
     current = []
     count = 0
@@ -47,7 +48,7 @@ def make_chunks(paragraphs, max_words):
         chunks.append("\n\n".join(current))
     return chunks
 
-def split_long_paragraphs(paragraphs, max_words):
+def split_long_paragraphs(paragraphs: List[str], max_words: int) -> List[str]:
     result = []
     for paragraph in paragraphs:
         if len(paragraph.split()) > max_words:
@@ -59,7 +60,7 @@ def split_long_paragraphs(paragraphs, max_words):
 #carry the current heading as a running variable instead of building a full section tree,
 #because it's simple and enough to prefix each chunk with Title > Section, at the cost of losing the nesting of subsections.
 
-def sectioned_paragraphs(text):
+def sectioned_paragraphs(text: str) -> List[Tuple[str, str]]:
     heading = "Introduction"
     result = []
     for block in text.split("\n\n"):
@@ -81,7 +82,7 @@ SKIP_SECTIONS = {"References", "External links", "See also", "Further reading",
                  "Notes", "Sources", "Bibliography"}
 
 
-def chunk_article(title, text, max_words):
+def chunk_article(title: str, text: str, max_words: int) -> List[Dict[str, str]]:
     text = clean_formulas(text)
     sections = []
     for heading, paragraph in sectioned_paragraphs(text):

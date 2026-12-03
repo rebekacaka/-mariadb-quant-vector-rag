@@ -1,5 +1,9 @@
 import json
+from typing import Tuple
 from urllib.parse import quote
+
+from pymysql.cursors import Cursor
+from sentence_transformers import SentenceTransformer
 
 from quantrag.chunking import chunk_article
 from quantrag.corpus import load_categories
@@ -11,11 +15,12 @@ TITLES_FILE = "data_quant/corpus_titles.txt"
 MAX_WORDS = 200
 
 
-def article_url(title):
+def article_url(title: str) -> str:
     return "https://en.wikipedia.org/wiki/" + quote(title.replace(" ", "_"))
 
 
-def insert_article(cursor, model, title, category, text):
+def insert_article(cursor: Cursor, model: SentenceTransformer, title: str,
+                   category: str, text: str) -> Tuple[int, int]:
     cursor.execute(
         "INSERT INTO articles (title, category, url) VALUES (%s, %s, %s)",
         (title, category, article_url(title)),
@@ -36,12 +41,13 @@ def insert_article(cursor, model, title, category, text):
         rows,
     )
 
+    assert model.max_seq_length is not None
     too_long = sum(1 for t in texts
                    if len(model.tokenizer(t)["input_ids"]) > model.max_seq_length)
     return len(rows), too_long
 
 
-def main():
+def main() -> None:
     categories = load_categories(TITLES_FILE)
     model = load_model()
     conn = connect()

@@ -1,9 +1,10 @@
 import os
 
 import pymysql
+from pymysql.connections import Connection
 
 
-def load_env(path=".env"):
+def load_env(path: str = ".env") -> None:
     with open(path, encoding="utf-8") as f:
         for line in f:
             line = line.strip()
@@ -13,7 +14,7 @@ def load_env(path=".env"):
             os.environ.setdefault(key, value)
 
 
-def connect():
+def connect() -> Connection:
     load_env()
     return pymysql.connect(
         host="127.0.0.1",

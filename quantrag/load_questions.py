@@ -6,7 +6,7 @@ QUESTIONS_FILE = "data_quant/questions.csv"
 
 
 # reads our evaluation questions from questions.csv and loads them into MariaDB
-def main():
+def main() -> None:
     conn = connect()
     cursor = conn.cursor()
 

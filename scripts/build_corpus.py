@@ -9,7 +9,7 @@ TITLES_FILE = "data_quant/corpus_titles.txt"
 OUT_FILE = "data_quant/pages.jsonl"
 
 
-def main():
+def main() -> None:
     titles = load_titles(TITLES_FILE)
     with open(OUT_FILE, "w", encoding="utf-8") as out:
         for i, title in enumerate(titles, start=1):

@@ -1,6 +1,7 @@
 import csv
 import os
 import statistics
+from typing import Any, Sequence, Tuple
 
 from quantrag.db import connect
 from quantrag.embedding import embed, load_model, to_vector_text
@@ -11,8 +12,8 @@ EF_VALUES = [10, 20, 40, 80, 160]
 RUNS = 5
 
 
-def chunk_ids(rows):
-    ids = set()
+def chunk_ids(rows: Sequence[Tuple[Any, ...]]) -> set[int]:
+    ids : set[int] = set()
     for row in rows:
         ids.add(row[0])
     return ids
@@ -20,7 +21,7 @@ def chunk_ids(rows):
 
 # measures the recall vs latency trade-off as we increase mhnsw_ef_search
 # runs 5 passes across each ef_search value after a warm-up pass so disk cache does not skew times
-def main():
+def main() -> None:
     model = load_model()
     conn = connect()
     cursor = conn.cursor()

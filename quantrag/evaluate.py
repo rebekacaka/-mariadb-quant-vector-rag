@@ -3,6 +3,9 @@ import os
 import statistics
 import sys
 import time
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+from pymysql.cursors import Cursor
 
 from quantrag.db import connect
 from quantrag.embedding import embed, load_model, to_vector_text
@@ -18,7 +21,7 @@ BEST_SQL = ("SELECT MIN(VEC_DISTANCE_COSINE(embedding, %s)) "
             "FROM chunks WHERE article_id = %s")
 
 
-def timed_query(cursor, sql, params):
+def timed_query(cursor: Cursor, sql: str, params: Tuple[Any, ...]) -> Tuple[Sequence[Tuple[Any, ...]], float]:
     start = time.perf_counter()
     cursor.execute(sql, params)
     rows = cursor.fetchall()
@@ -26,7 +29,7 @@ def timed_query(cursor, sql, params):
     return rows, elapsed_ms
 
 
-def best_distance(cursor, vector, article_id):
+def best_distance(cursor: Cursor, vector: bytes, article_id: int) -> float:
     cursor.execute(BEST_SQL, (vector, article_id))
     row = cursor.fetchone()
     assert row is not None
@@ -35,7 +38,8 @@ def best_distance(cursor, vector, article_id):
 
 # compares the HNSW index results against the exact full-scan top K for one question
 # also computes the distance margin whenever the question has a rival article
-def evaluate_question(cursor, vector, correct_id, rival_id):
+def evaluate_question(cursor: Cursor, vector: bytes, correct_id: int,
+                      rival_id: Optional[int]) -> Dict[str, Any]:
     exact, exact_ms = timed_query(cursor, EXACT_SQL, (vector, K))
     indexed, index_ms = timed_query(cursor, INDEXED_SQL, (vector, K))
 
@@ -67,7 +71,7 @@ def evaluate_question(cursor, vector, correct_id, rival_id):
     }
 
 
-def summarise(name, results):
+def summarise(name: str, results: List[Dict[str, Any]]) -> None:
     recalls = []
     hit1s = []
     hit5s = []
@@ -92,7 +96,7 @@ def summarise(name, results):
           f"index_ms={med_index:.1f} exact_ms={med_exact:.1f}")
 
 
-def main():
+def main() -> None:
     if len(sys.argv) < 2:
         print("usage: python -m quantrag.evaluate <run_name>")
         return

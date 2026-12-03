@@ -1,4 +1,8 @@
 import sys
+from typing import Any, Sequence, Tuple
+
+from pymysql.cursors import Cursor
+from sentence_transformers import SentenceTransformer
 
 from quantrag.db import connect
 from quantrag.embedding import embed, load_model, to_vector_text
@@ -24,13 +28,13 @@ ORDER BY n.distance
 
 #embeds the user question with the BGE retrieval prefix and runs the nearest neighbor query
 #returns the top k closest chunks along with their article title, section, and cosine distance
-def search(cursor, model, question, k=5):
+def search(cursor: Cursor, model: SentenceTransformer, question: str, k: int = 5) -> Sequence[Tuple[Any, ...]]:
     vector = embed(model, [QUERY_PREFIX + question])[0] #grab index 0 since embed takes a list and returns a 2D array
     cursor.execute(SEARCH_SQL, (to_vector_text(vector), k))
     return cursor.fetchall()
 
 
-def main():
+def main() -> None:
     question = " ".join(sys.argv[1:])
     if not question:
         print('usage: python -m quantrag.search "your question"')

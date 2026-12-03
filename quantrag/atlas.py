@@ -1,6 +1,9 @@
 import csv
 import os
 from collections import Counter
+from typing import List
+
+from pymysql.cursors import Cursor
 
 from quantrag.db import connect
 from quantrag.embedding import embed, load_model, to_vector_text
@@ -38,7 +41,7 @@ LIMIT 50
 """
 
 
-def vector_articles(cursor, vector, text):
+def vector_articles(cursor: Cursor, vector: bytes, text: str) -> List[int]:
     cursor.execute(INDEXED_SQL, (vector, CANDIDATES))
     articles = []
     for row in cursor.fetchall():
@@ -46,7 +49,7 @@ def vector_articles(cursor, vector, text):
     return articles
 
 
-def hybrid_articles(cursor, vector, text):
+def hybrid_articles(cursor: Cursor, vector: bytes, text: str) -> List[int]:
     cursor.execute(HYBRID_SQL, (vector, text, text))
     articles = []
     for row in cursor.fetchall():
@@ -54,7 +57,7 @@ def hybrid_articles(cursor, vector, text):
     return articles
 
 
-def main():
+def main() -> None:
     model = load_model()
     conn = connect()
     cursor = conn.cursor()
