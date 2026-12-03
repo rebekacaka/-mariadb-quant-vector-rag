@@ -2,7 +2,9 @@
 
 ``load_env()`` reads ``.env`` (KEY=VALUE lines; blank lines and ``#`` comments skipped) into the
 process environment without overwriting variables that are already set, so a value exported in
-the shell wins over the file. ``.env`` must exist: ``make`` creates it from ``.env.example``.
+the shell wins over the file. A missing ``.env`` is not an error: in CI the same variables come
+from the environment of the job instead (``.github/workflows/tests.yml``). Locally ``make``
+creates ``.env`` from ``.env.example``.
 
 ``connect()`` then opens a PyMySQL connection to the MariaDB container on 127.0.0.1 with:
 
@@ -24,6 +26,10 @@ from pymysql.connections import Connection
 
 
 def load_env(path: str = ".env") -> None:
+    # we chose to skip a missing file over raising, because CI sets the variables directly, at the
+    # cost of a later KeyError in connect() (naming the variable) when neither source sets them
+    if not os.path.exists(path):
+        return
     with open(path, encoding="utf-8") as f:
         for line in f:
             line = line.strip()
