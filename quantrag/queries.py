@@ -30,6 +30,10 @@ it) turns the plan into a full scan and sort. Round in the ``SELECT`` list, neve
   chunks, so a plain top 5 can be filled by one article; this mode shows 5 different articles
   (experiment E-4, ``quantrag.diversity``, measures whether that helps).
 
+The third filter, ``--linked-from TITLE``, keeps passages of articles that the article TITLE links
+to on Wikipedia (``article_links``, loaded by ``quantrag.links``): an ``EXISTS`` subquery on a
+third table, in the same statement as the vector search.
+
 How the filters stay safe and fixed: each filter is written once as ``(%s IS NULL OR <predicate>)``
 and its value is bound twice. An absent filter is bound as NULL, which makes the condition true.
 So the SQL text never changes with the user's flags; only bound parameters do. PyMySQL escapes the
@@ -73,6 +77,9 @@ FROM chunks c
 JOIN articles a ON a.article_id = c.article_id
 WHERE (%s IS NULL OR a.category = %s)
   AND (%s IS NULL OR c.word_count >= %s)
+  AND (%s IS NULL OR EXISTS (SELECT 1 FROM article_links l
+                             JOIN articles s ON s.article_id = l.from_article_id
+                             WHERE s.title = %s AND l.to_article_id = c.article_id))
 ORDER BY distance
 LIMIT %s
 """
@@ -85,6 +92,9 @@ FROM chunks c IGNORE INDEX (embedding)
 JOIN articles a ON a.article_id = c.article_id
 WHERE (%s IS NULL OR a.category = %s)
   AND (%s IS NULL OR c.word_count >= %s)
+  AND (%s IS NULL OR EXISTS (SELECT 1 FROM article_links l
+                             JOIN articles s ON s.article_id = l.from_article_id
+                             WHERE s.title = %s AND l.to_article_id = c.article_id))
 ORDER BY distance
 LIMIT %s
 """
@@ -101,6 +111,9 @@ FROM (
 JOIN articles a ON a.article_id = n.article_id
 WHERE (%s IS NULL OR a.category = %s)
   AND (%s IS NULL OR n.word_count >= %s)
+  AND (%s IS NULL OR EXISTS (SELECT 1 FROM article_links l
+                             JOIN articles s ON s.article_id = l.from_article_id
+                             WHERE s.title = %s AND l.to_article_id = n.article_id))
 ORDER BY n.distance
 LIMIT %s
 """
@@ -155,6 +168,7 @@ LIMIT %s
 """
 
 CATEGORIES_SQL = "SELECT DISTINCT category FROM articles ORDER BY category"
+TITLE_EXISTS_SQL = "SELECT COUNT(*) FROM articles WHERE title = %s"
 
 # how many chunks a filter admits; same two predicates as the filtered statements
 ADMITTED_SQL = """
@@ -163,6 +177,9 @@ FROM chunks c
 JOIN articles a ON a.article_id = c.article_id
 WHERE (%s IS NULL OR a.category = %s)
   AND (%s IS NULL OR c.word_count >= %s)
+  AND (%s IS NULL OR EXISTS (SELECT 1 FROM article_links l
+                             JOIN articles s ON s.article_id = l.from_article_id
+                             WHERE s.title = %s AND l.to_article_id = c.article_id))
 """
 
 # chunks the diverse mode chooses from; fixed before E-4 was run (doc 05 §5)
@@ -172,9 +189,10 @@ DIVERSE_CANDIDATES = 50
 DEFAULT_OVERSAMPLE = 20
 
 
-def filter_params(category: Optional[str], min_words: Optional[int]) -> Tuple[Any, ...]:
-    """The four bound values of the two ``(%s IS NULL OR ...)`` filters; None means no filter."""
-    return (category, category, min_words, min_words)
+def filter_params(category: Optional[str], min_words: Optional[int],
+                  linked_from: Optional[str] = None) -> Tuple[Any, ...]:
+    """The six bound values of the three ``(%s IS NULL OR ...)`` filters; None means no filter."""
+    return (category, category, min_words, min_words, linked_from, linked_from)
 
 
 def vector_params(vector: bytes, k: int) -> Tuple[Any, ...]:
@@ -182,17 +200,18 @@ def vector_params(vector: bytes, k: int) -> Tuple[Any, ...]:
 
 
 def filtered_params(vector: bytes, category: Optional[str], min_words: Optional[int],
-                    k: int) -> Tuple[Any, ...]:
+                    k: int, linked_from: Optional[str] = None) -> Tuple[Any, ...]:
     """Parameters for ``FILTERED_INDEX_SQL`` and ``FILTERED_EXACT_SQL``."""
-    return (vector,) + filter_params(category, min_words) + (k,)
+    return (vector,) + filter_params(category, min_words, linked_from) + (k,)
 
 
 def oversample_params(vector: bytes, candidates: int, category: Optional[str],
-                      min_words: Optional[int], k: int) -> Tuple[Any, ...]:
+                      min_words: Optional[int], k: int,
+                      linked_from: Optional[str] = None) -> Tuple[Any, ...]:
     """Parameters for ``FILTERED_OVERSAMPLE_SQL``: ``candidates`` nearest chunks, then the filter."""
     if candidates < k:
         raise ValueError(f"candidates ({candidates}) must be at least k ({k})")
-    return (vector, candidates) + filter_params(category, min_words) + (k,)
+    return (vector, candidates) + filter_params(category, min_words, linked_from) + (k,)
 
 
 def hybrid_params(vector: bytes, text: str, k: int) -> Tuple[Any, ...]:

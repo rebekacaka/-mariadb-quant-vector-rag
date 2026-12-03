@@ -10,7 +10,7 @@ How a search runs:
 
    - ``--mode vector`` (default): the k nearest chunks, taken in a derived table through the HNSW
      vector index, then joined to ``articles`` for the titles;
-   - ``--category`` and ``--min-words`` restrict the search with ordinary SQL predicates in the
+   - ``--category``, ``--min-words`` and ``--linked-from`` restrict the search with ordinary SQL predicates in the
      same statement. ``--strategy`` says how: ``index`` (the optimizer reads the vector index in
      distance order and drops rows the filter rejects, until k rows pass), ``exact`` (scan every
      admitted row, index off) or ``oversample`` (k x 20 nearest through the index, then filter;
@@ -30,6 +30,7 @@ characters of the passage.
 Exit codes: 0 found, 1 database unreachable, 2 usage error or unknown category.
 
 Usage: .venv/bin/python -m quantrag.search "how much do traders expect a stock price to move"
+       .venv/bin/python -m quantrag.search --linked-from "Value at risk" "how bad can losses get"
        .venv/bin/python -m quantrag.search --category risk --explain "what is value at risk"
        make search Q="what is value at risk" ARGS="--min-words 80 --strategy exact"
 """
@@ -45,7 +46,7 @@ from quantrag.db import connect
 from quantrag.embedding import embed, load_model, to_vector_text
 from quantrag.queries import (CATEGORIES_SQL, DEFAULT_OVERSAMPLE, DIVERSE_SQL, FILTERED_EXACT_SQL,
                               FILTERED_INDEX_SQL, FILTERED_OVERSAMPLE_SQL, HYBRID_SEARCH_SQL,
-                              VECTOR_SQL, diverse_params, filtered_params, hybrid_params,
+                              TITLE_EXISTS_SQL, VECTOR_SQL, diverse_params, filtered_params, hybrid_params,
                               oversample_params, plan_rows, uses_vector_index, vector_params)
 from quantrag.search_args import SearchArgs, parse_args
 
@@ -78,14 +79,16 @@ def choose_statement(args: SearchArgs, vector: bytes) -> Tuple[str, Tuple[Any, .
     if not args.filtered:
         return VECTOR_SQL, vector_params(vector, args.k)
     if args.strategy == "exact":
-        return FILTERED_EXACT_SQL, filtered_params(vector, args.category, args.min_words, args.k)
+        return FILTERED_EXACT_SQL, filtered_params(vector, args.category, args.min_words, args.k,
+                                                   args.linked_from)
     if args.strategy in ("auto", "index"):
         # auto follows E-3 (results/filters.csv): MariaDB's own index-then-filter plan kept recall
         # at 1.0 for every filter, while oversampling lost up to 85% of the true top 5
-        return FILTERED_INDEX_SQL, filtered_params(vector, args.category, args.min_words, args.k)
+        return FILTERED_INDEX_SQL, filtered_params(vector, args.category, args.min_words, args.k,
+                                                   args.linked_from)
     candidates = args.k * DEFAULT_OVERSAMPLE
     return FILTERED_OVERSAMPLE_SQL, oversample_params(vector, candidates, args.category,
-                                                      args.min_words, args.k)
+                                                      args.min_words, args.k, args.linked_from)
 
 
 def run_search(cursor: Cursor, args: SearchArgs, vector: bytes) -> Tuple[Rows, str, Tuple[Any, ...]]:
@@ -133,6 +136,15 @@ def main() -> None:
             if args.category not in known:
                 print(f"unknown category {args.category!r}; choose one of: {', '.join(known)}",
                       file=sys.stderr)
+                conn.close()
+                sys.exit(2)
+
+        if args.linked_from is not None:
+            cursor.execute(TITLE_EXISTS_SQL, (args.linked_from,))
+            found = cursor.fetchone()
+            if not found or found[0] == 0:
+                print(f"no article titled {args.linked_from!r} in the corpus; use a title from "
+                      f"data_quant/corpus_titles.txt, e.g. 'Value at risk'", file=sys.stderr)
                 conn.close()
                 sys.exit(2)
 

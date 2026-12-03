@@ -39,7 +39,7 @@ from pymysql.cursors import Cursor
 
 from quantrag.db import connect
 from quantrag.metrics import one_per_article
-from quantrag.queries import (DIVERSE_SQL, FILTERED_EXACT_SQL, FILTERED_INDEX_SQL,
+from quantrag.queries import (DIVERSE_SQL, TITLE_EXISTS_SQL, FILTERED_EXACT_SQL, FILTERED_INDEX_SQL,
                               FILTERED_OVERSAMPLE_SQL, HYBRID_SEARCH_SQL, VECTOR_SQL,
                               diverse_params, filtered_params, hybrid_params, oversample_params,
                               plan_rows, uses_vector_index, vector_params)
@@ -71,6 +71,7 @@ COUNT_CHUNKS_OF_SQL = "SELECT COUNT(*) FROM chunks WHERE article_id = %s"
 COUNT_ROWS_SQL = "SELECT (SELECT COUNT(*) FROM articles), (SELECT COUNT(*) FROM chunks)"
 RIVAL_OF_SQL = "SELECT rival_article_id FROM questions WHERE question_text = %s"
 DELETE_ARTICLE_SQL = "DELETE FROM articles WHERE article_id = %s"
+INSERT_LINK_SQL = "INSERT INTO article_links (from_article_id, to_article_id) VALUES (%s, %s)"
 TITLE_CATEGORY_SQL = "SELECT title, category FROM articles"
 CHUNK_TITLE_SQL = "SELECT c.chunk_id, a.title FROM chunks c JOIN articles a ON a.article_id = c.article_id"
 SET_EF_SQL = "SET SESSION mhnsw_ef_search = %s"
@@ -193,6 +194,18 @@ def test_filtered_search_returns_only_admitted_rows(cursor: Cursor) -> None:
     assert all(theme[r[0]] == "risk" for r in rows)
     cursor.execute(FILTERED_EXACT_SQL, filtered_params(vector, "risk", 100, 5))
     assert [r[4] for r in cursor.fetchall()] == [r[4] for r in rows]   # finding F21: same rows
+
+
+def test_linked_from_keeps_only_linked_articles(cursor: Cursor) -> None:
+    cursor.execute(INSERT_LINK_SQL, (2, 3))                         # Value at risk -> Yield curve
+    vector, _ = stored_vector(cursor, "Implied volatility")
+    for sql in (FILTERED_INDEX_SQL, FILTERED_EXACT_SQL):
+        cursor.execute(sql, filtered_params(vector, None, None, 5, "Value at risk"))
+        assert {r[0] for r in cursor.fetchall()} == {"Yield curve"}
+    cursor.execute(FILTERED_INDEX_SQL, filtered_params(vector, None, None, 5, "Yield curve"))
+    assert cursor.fetchall() == ()                                  # it links to nothing here
+    cursor.execute(TITLE_EXISTS_SQL, ("value at risk",))            # case-insensitive collation
+    assert cursor.fetchone() == (1,)
 
 
 def test_oversampling_can_return_fewer_rows(cursor: Cursor) -> None:

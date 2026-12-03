@@ -4,7 +4,8 @@ Kept apart from ``quantrag.search`` so that every rule about flags can be unit t
 database or the embedding model (``tests/test_search_args.py``). What it enforces:
 
 - ``QUESTION`` is required (all remaining words, joined with spaces); empty means usage and exit 2;
-- ``--k`` is between 1 and 100; ``--min-words`` is 0 or more;
+- ``--k`` is between 1 and 100; ``--min-words`` is 0 or more; ``--linked-from`` names an article
+  (whether it exists is checked against the database, like ``--category``);
 - ``--mode hybrid`` takes no filter: fusing a filtered vector list with an unfiltered keyword list
   would silently mix filtered and unfiltered results, so it is refused with exit 2;
 - ``--mode diverse`` (one passage per article) takes no filter either, and ``--k`` at most 50,
@@ -43,10 +44,12 @@ class SearchArgs:
     min_words: Optional[int]
     strategy: str
     explain: bool
+    linked_from: Optional[str] = None
 
     @property
     def filtered(self) -> bool:
-        return self.category is not None or self.min_words is not None
+        return (self.category is not None or self.min_words is not None
+                or self.linked_from is not None)
 
 
 def _k(text: str) -> int:
@@ -77,6 +80,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--category", help="only articles in this theme, e.g. risk")
     parser.add_argument("--min-words", type=_min_words, dest="min_words",
                         help="only passages of at least N words")
+    parser.add_argument("--linked-from", dest="linked_from", metavar="TITLE",
+                        help="only articles that the article TITLE links to on Wikipedia")
     parser.add_argument("--strategy", choices=STRATEGIES, default="auto",
                         help="how a filter is applied (default auto = index)")
     parser.add_argument("--explain", action="store_true",
@@ -93,9 +98,10 @@ def parse_args(argv: Sequence[str]) -> SearchArgs:
     if not question:
         parser.error("a QUESTION is required")
     args = SearchArgs(question=question, k=ns.k, mode=ns.mode, category=ns.category,
-                      min_words=ns.min_words, strategy=ns.strategy, explain=ns.explain)
+                      min_words=ns.min_words, strategy=ns.strategy, explain=ns.explain,
+                      linked_from=ns.linked_from)
     if args.mode in ("hybrid", "diverse") and args.filtered:
-        parser.error(f"--mode {args.mode} does not take --category or --min-words")
+        parser.error(f"--mode {args.mode} does not take --category, --min-words or --linked-from")
     if args.mode == "diverse" and args.k > DIVERSE_CANDIDATES:
         parser.error(f"--mode diverse takes --k up to {DIVERSE_CANDIDATES}")
     return args

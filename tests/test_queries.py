@@ -32,14 +32,17 @@ def test_exact_differs_from_index_only_by_ignore_index() -> None:
 
 
 def test_absent_filters_are_bound_as_null() -> None:
-    assert filter_params(None, None) == (None, None, None, None)
-    assert filter_params("risk", None) == ("risk", "risk", None, None)
-    assert filter_params(None, 80) == (None, None, 80, 80)
+    assert filter_params(None, None) == (None,) * 6
+    assert filter_params("risk", None) == ("risk", "risk", None, None, None, None)
+    assert filter_params(None, 80) == (None, None, 80, 80, None, None)
+    assert filter_params(None, None, "Value at risk") == (None,) * 4 + ("Value at risk",) * 2
 
 
 def test_parameter_order() -> None:
-    assert filtered_params(V, "risk", 80, 5) == (V, "risk", "risk", 80, 80, 5)
-    assert oversample_params(V, 100, None, 40, 5) == (V, 100, None, None, 40, 40, 5)
+    assert filtered_params(V, "risk", 80, 5) == (V, "risk", "risk", 80, 80, None, None, 5)
+    assert filtered_params(V, None, None, 5, "Yield curve") == (V, None, None, None, None,
+                                                                "Yield curve", "Yield curve", 5)
+    assert oversample_params(V, 100, None, 40, 5) == (V, 100, None, None, 40, 40, None, None, 5)
     assert hybrid_params(V, "IV", 3) == (V, "IV", "IV", 3)
     assert diverse_params(V, 5) == (V, DIVERSE_CANDIDATES, 5)
 

@@ -71,6 +71,12 @@ def test_diverse_refuses_filters_and_k_above_its_candidates() -> None:
     assert usage_error(["--mode", "diverse", "--k", "51", "q"]) == 2
 
 
+def test_linked_from_is_a_filter() -> None:
+    args = parse_args(["--linked-from", "Value at risk", "tail", "loss"])
+    assert args.linked_from == "Value at risk" and args.filtered
+    assert usage_error(["--mode", "diverse", "--linked-from", "Value at risk", "q"]) == 2
+
+
 def test_hybrid_with_a_filter_is_refused() -> None:
     assert usage_error(["--mode", "hybrid", "--category", "risk", "q"]) == 2
     assert usage_error(["--mode", "hybrid", "--min-words", "80", "q"]) == 2
