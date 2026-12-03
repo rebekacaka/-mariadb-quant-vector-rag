@@ -126,7 +126,7 @@ contain only letters, digits, `_` and `-`.
 
 ## Learn vector search in MariaDB
 
-Run these after [Setup](#setup). They need only the database, no Python. All eight steps are in
+Run these after [Setup](#setup). They need only the database, no Python. All the steps are in
 [sql/examples.sql](sql/examples.sql): `make examples` runs them and saves the output to
 [results/examples.txt](results/examples.txt), which is where every table below comes from. To try
 them one at a time, open the SQL client:
@@ -320,6 +320,36 @@ ordinary indexed column. The B-tree index on it pays off when the filter is sele
 ([results/filters_plans.csv](results/filters_plans.csv)). The vector index itself is declared in the
 table, `VECTOR INDEX (embedding) M=6 DISTANCE=COSINE`, so it is maintained by the same transactions
 that insert and delete chunks.
+
+## Design decisions
+
+Each choice, why we made it, and what it costs. The full record, with the alternatives we rejected,
+is our decision log; the measured evidence is in `results/`.
+
+| Decision | Choice | Why | Cost, and evidence |
+|---|---|---|---|
+| Chunk size | At most about 200 words, whole paragraphs packed greedily, never across a section | Fits the model's 512-token window with room for the `Title > Section` prefix; a chunk is a unit the article's author wrote | Answers that span two chunks are split. 22.5% of chunks are under 80 words ([results/filters.csv](results/filters.csv), `word_count >= 80` admits 77.5%). Other sizes were not compared |
+| Overlap | None | Chunks follow section and paragraph boundaries, so there is no arbitrary cut to bridge; overlap would also put near-duplicate passages into the same top 5 | A sentence that depends on the previous paragraph loses that context. Not measured |
+| Title prefix | Every chunk starts with `Title > Section` | Short passages ("Definition") are otherwise unsearchable; the prefix ties them to their topic | The prefix words count toward the 200 |
+| Embedding model | `BAAI/bge-small-en-v1.5`, 384 dimensions, normalised, with its query instruction | Runs on a laptop CPU with no API key, so anyone can reproduce the corpus vectors; small vectors keep the index small | A lower quality ceiling than larger models; no other model was compared. Embedding one question takes 11.7 ms on our CPU ([results/native_cost.csv](results/native_cost.csv)) |
+| Distance | Cosine (`DISTANCE=COSINE`) | The model is trained with cosine similarity and its vectors are normalised; the index must be built for the same function the queries use | None found |
+| `M` | 6 (MariaDB's default) | Start from the default and measure, rather than copy a value tuned on another corpus | Fewer links per node than common recommendations (16); an `M` sweep is planned |
+| `mhnsw_ef_search` | 20 (the default) for all measurements; **40 recommended** | See the table below: 40 raises recall and halves the spread between builds for well under 1 ms | We kept 20 so all experiments share one setting |
+| Filtered search | Filter in the same statement (`--strategy auto`) | Measured best of three strategies (section 2 of What we found) | About 2 ms slower than oversampling, which loses neighbours |
+
+`mhnsw_ef_search` sweep (E-2, [quantrag/sweep.py](quantrag/sweep.py), `make sweep`, 5 runs on the
+build made at ingest; range over the runs) and the build spread at the same settings (E-13):
+
+| `mhnsw_ef_search` | recall@10, 5 runs | median ms per query | recall@10 over 20 builds |
+|---|---|---|---|
+| 10 | 0.828 to 0.870 | 0.31 to 0.74 | 0.772 to 0.923 |
+| 20 | 0.905 to 0.915 | 0.36 to 0.89 | 0.870 to 0.955 |
+| 40 | 0.952 to 0.955 | 0.44 to 0.93 | 0.945 to 0.985 |
+| 80 | 0.980 | 0.49 to 1.05 | - |
+| 160 | 0.993 | 0.64 to 1.42 | - |
+
+Raw data: [results/sweep.csv](results/sweep.csv), [results/builds.csv](results/builds.csv). The
+lower values at ef 10 and 20 come from the first run in the session; later runs gave the upper ones.
 
 ## What we found
 
@@ -515,6 +545,46 @@ the true top 5 here. We can also join article metadata in the same statement. Ea
 transaction, so a crash or error mid-load never leaves a half-ingested article behind. Deleting an
 article also removes its chunks and vector index entries automatically via `ON DELETE CASCADE`, so
 there is no second system to keep in sync.
+
+## Where MariaDB is the worse home
+
+Experiment E-12 ([quantrag/native_cost.py](quantrag/native_cost.py), `make native-cost`, 2 runs on
+scratch copies of `chunks`) measures what the vector index costs. Both copies keep the `FULLTEXT`
+and `word_count` indexes, so the difference is the vector index.
+
+| Cost | Run 1 | Run 2 |
+|---|---|---|
+| Insert all 5,103 passages, no vector index | 132 ms | 177 ms |
+| Insert all 5,103 passages, with the vector index | 558 ms | 568 ms |
+| Add the vector index after loading (`ALTER TABLE ... ADD VECTOR INDEX`) | 955 ms | 3,000 ms |
+| Size of the HNSW index (hidden tablespace `<table>#i#<n>`) | 13.6 MB | 13.6 MB |
+| The raw vectors it indexes (5,103 × 384 × 4 bytes) | 7.8 MB | 7.8 MB |
+| What `information_schema.TABLES.INDEX_LENGTH` reports for the table | 80 KB | 80 KB |
+| Embed one question in Python (median of 60) | 11.7 ms | 11.7 ms |
+| The vector search itself (median of 60) | 0.62 ms | 0.63 ms |
+
+Raw data: [results/native_cost.csv](results/native_cost.csv).
+
+- **Writes are 3 to 4 times slower with the index**, and building it after a bulk load was not faster
+  here: the `ALTER TABLE` rebuilds the whole table, and its time varied threefold between two runs.
+  A write-heavy workload pays this on every insert.
+- **The index is 1.7 times the size of the vectors, and the usual size query hides it.**
+  `INDEX_LENGTH` shows 80 KB; the graph is in a separate InnoDB tablespace that only
+  `information_schema.INNODB_SYS_TABLESPACES` shows. Capacity planning from `TABLES` would miss it.
+- **Results depend on the build** (section 4 of What we found), and adding an ordinary B-tree index
+  rebuilt the table and changed them.
+- **`FULLTEXT` cannot see short acronyms.** Words shorter than `innodb_ft_min_token_size` (3) are not
+  indexed: `MATCH ... AGAINST ('IV')` finds 0 passages although the text contains "IV"
+  ([sql/examples.sql](sql/examples.sql) step 9, [results/examples.txt](results/examples.txt)). The
+  keyword side of hybrid search cannot help two-letter finance acronyms.
+- **The database is about 5% of a search.** The model runs outside MariaDB, so a search from typed
+  text needs application code; SQL alone can only search with vectors already stored.
+
+Not measured, from building the project:
+- There is no built-in hybrid search or score normalisation: we wrote reciprocal rank fusion by hand
+  in SQL (tutorial step 8).
+- The local setup connects as `root` to a database bound to localhost only; a shared deployment
+  would need its own user and grants.
 
 ## Limitations
 
