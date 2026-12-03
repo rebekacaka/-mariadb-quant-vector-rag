@@ -31,3 +31,10 @@ def test_grants_cover_the_project_databases_only() -> None:
         assert all(word not in sql for word in SERVER_WIDE)
     assert " ON quantrag.* " in GRANT_DATA_SQL
     assert " ON quantrag_test.* " in GRANT_TEST_SQL
+
+
+def test_both_grants_hold_exactly_the_same_privileges() -> None:
+    def granted(sql: str) -> str:
+        return sql.removeprefix("GRANT ").split(" ON ")[0]
+    assert granted(GRANT_TEST_SQL) == granted(GRANT_DATA_SQL) == PRIVILEGES
+    assert PRIVILEGES.startswith("SELECT, ") and PRIVILEGES.endswith(", REFERENCES")

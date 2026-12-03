@@ -37,8 +37,6 @@ from quantrag.db import DEFAULT_APP_USER, connect, load_env
 # the databases are fixed names, not values from the environment, because a GRANT names its
 # database as an identifier, which cannot be a bound parameter
 APP_DATABASE = "quantrag"
-PRIVILEGES = "SELECT, INSERT, UPDATE, DELETE, CREATE, DROP, ALTER, INDEX, REFERENCES"
-
 CREATE_USER_SQL = "CREATE USER IF NOT EXISTS %s@'%%' IDENTIFIED BY %s"
 SET_PASSWORD_SQL = "ALTER USER %s@'%%' IDENTIFIED BY %s"
 REVOKE_ALL_SQL = "REVOKE ALL PRIVILEGES, GRANT OPTION FROM %s@'%%'"
@@ -46,6 +44,9 @@ GRANT_DATA_SQL = ("GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, DROP, ALTER, IN
                   "ON quantrag.* TO %s@'%%'")
 GRANT_TEST_SQL = ("GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, DROP, ALTER, INDEX, REFERENCES "
                   "ON quantrag_test.* TO %s@'%%'")
+# the privilege list, read from the first statement; tests/test_app_user.py checks the second grants
+# exactly the same list (the statements stay fixed strings: SQL is never built by concatenation)
+PRIVILEGES = GRANT_DATA_SQL.removeprefix("GRANT ").split(" ON ")[0]
 
 
 def statements(user: str, password: str) -> List[Tuple[str, Tuple[str, ...]]]:
