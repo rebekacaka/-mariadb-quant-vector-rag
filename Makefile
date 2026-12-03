@@ -1,4 +1,4 @@
-.PHONY: setup setup-sql db user schema ingest links questions search eval atlas sweep filters builds m-sweep diversity join-path traps restart-effect native-cost deletes examples charts check-numbers reproduce test test-db clean
+.PHONY: setup setup-sql db user schema ingest links questions search eval atlas sweep filters builds m-sweep diversity join-path traps restart-effect native-cost deletes concurrency examples charts check-numbers reproduce test test-db clean
 
 VENV = .venv
 PY = $(VENV)/bin/python
@@ -125,6 +125,11 @@ native-cost: db $(VENV)
 deletes: db $(VENV)
 	$(PY) -m quantrag.deletes $(NAME)
 
+# Inserts while another session reads: are the new passages found through the index, per
+# isolation level of the reader, 3 builds per condition, 2 runs: results/concurrency[_$(NAME)].csv
+concurrency: db $(VENV)
+	$(PY) -m quantrag.concurrency $(NAME)
+
 # The README tutorial as one script (no Python needed); output kept in results/examples.txt
 examples: db
 	docker compose exec -T db sh -c 'mariadb -u"$$MARIADB_USER" -p"$$MARIADB_PASSWORD" --default-character-set=utf8mb4 --table --verbose "$$MARIADB_DATABASE"' < sql/examples.sql > results/examples.txt
@@ -140,6 +145,7 @@ reproduce: questions
 	$(PY) -m quantrag.diversity $(REPRO)
 	$(PY) -m quantrag.traps $(REPRO)
 	$(PY) -m quantrag.deletes $(REPRO)
+	$(PY) -m quantrag.concurrency $(REPRO)
 	$(PY) -m quantrag.native_cost $(REPRO)
 
 clean:
