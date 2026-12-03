@@ -1,1 +1,2 @@
 pytest==9.2.0
+pyright==1.1.414
