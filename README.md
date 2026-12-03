@@ -72,6 +72,7 @@ vector index used: yes
 | `--min-words N` | only passages of at least N words |
 | `--strategy auto\|index\|exact\|oversample` | how a filter is applied ([filtered search](#2-filtered-search-in-one-statement)); `auto` = `index` |
 | `--mode hybrid` | vector and `FULLTEXT` rankings fused in one statement (no filters) |
+| `--mode diverse` | one passage per article, the best of the 50 nearest (no filters, `--k` up to 50) |
 | `--explain` | print the query plan and whether the vector index was used |
 
 Every statement lives in [quantrag/queries.py](quantrag/queries.py), written so it can be pasted
@@ -102,8 +103,9 @@ make reproduce
 ```
 
 It reloads the questions and writes `results/repro.csv`, `results/atlas_repro.csv`,
-`results/sweep_repro.csv`, `results/filters_repro.csv` and `results/join_path_repro.csv` next to the committed files, so you can
-compare them without overwriting anything. Index-dependent numbers (recall, hit rates, verdicts)
+`results/sweep_repro.csv`, `results/filters_repro.csv`, `results/join_path_repro.csv`,
+`results/diversity_repro.csv` and `results/native_cost_repro.csv` next to the committed files, so
+you can compare them without overwriting anything. Index-dependent numbers (recall, hit rates, verdicts)
 will differ a little from ours, because your index is a different build: expect them inside the
 ranges in [Every index build is a different graph](#4-every-index-build-is-a-different-graph).
 Each experiment also has its own target:
@@ -118,8 +120,11 @@ Each experiment also has its own target:
 | `make join-path` | `results/join_path.csv` | chunks-only vs join statement on the same index, across `mhnsw_ef_search`, 2 runs |
 | `make examples` | `results/examples.txt` | the SQL tutorial below, run as one script |
 | `make builds` | `results/builds.csv` | recall and hit rates over 20 fresh index builds in a scratch table (your `chunks` table is not changed) |
+| `make m-sweep` | `results/m_sweep.csv` | recall, time, insert cost and size for HNSW `M` 6, 16, 32, 10 scratch builds each |
+| `make diversity` | `results/diversity.csv` | plain top 5 vs one passage per article: hit@5, verdicts, fixed/broke, 2 runs |
+| `make native-cost` | `results/native_cost.csv` | insert time with and without the vector index, index size, embedding vs search time, 2 runs |
 
-Without `NAME`, `atlas`, `sweep`, `filters`, `join-path` and `builds` write the files without a suffix. A run name may
+Without `NAME`, the experiment targets write the files without a suffix. A run name may
 contain only letters, digits, `_` and `-`.
 
 `make clean` removes the database **and its stored data**.
@@ -526,7 +531,31 @@ already converted binary vector took 6.9 ms, with the same results (10 questions
 suspect the text is converted again for every row, but have not proven it. The evaluation therefore
 converts each question once.
 
-### 6. Data quality problems in the source text
+### 6. One passage per article finds two more answers, not significantly
+
+Long articles have many chunks, so the 5 nearest passages often come from only one or two articles.
+`--mode diverse` keeps each article's best passage among the 50 nearest, so its top 5 names five
+articles: one window function over the derived table, shown in [sql/examples.sql](sql/examples.sql)
+step 10. Experiment E-4 ([quantrag/diversity.py](quantrag/diversity.py), `make diversity`, 2
+runs, identical; the 50 candidates were fixed before the run):
+
+| Distinct articles in the plain top 5 | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|
+| Questions | 9 | 19 | 14 | 12 | 6 |
+
+| Top 5 | correct article in it | found | confused | missed |
+|---|---|---|---|---|
+| plain | 46 of 60 (0.767) | 39 | 12 | 9 |
+| diverse | 48 of 60 (0.800) | 40 | 13 | 7 |
+
+The plain list is dominated by one or two articles for almost half of the questions (28 of 60), so
+the length bias is real. Yet it rarely hides the answer: the diverse list brings the correct article
+in for 2 questions, and one of them only behind the rival, so 1 question changed from missed to
+found and none broke (sign test p = 1.0). Diversity changes what a reader sees, five sources instead
+of two, more than whether the answer is there. Raw data: [results/diversity.csv](results/diversity.csv).
+The same question labels caveat applies as in section 1.
+
+### 7. Data quality problems in the source text
 
 | Problem | Measured |
 |---|---|
@@ -549,8 +578,12 @@ The effect of the first two on search quality is not measured yet.
    `make filters` ([quantrag/filters.py](quantrag/filters.py)) compares the three filtered-search
    strategies; `make join-path` ([quantrag/join_path.py](quantrag/join_path.py)) compares two
    statement shapes on the same index; `make builds` ([quantrag/builds.py](quantrag/builds.py)) repeats the evaluation over
-   fresh index builds. All read the questions loaded by `make questions`; `make reproduce` runs all
-   but `builds`.
+   fresh index builds and `make m-sweep` ([quantrag/m_sweep.py](quantrag/m_sweep.py)) does so for
+   other values of `M`; `make diversity` ([quantrag/diversity.py](quantrag/diversity.py)) compares
+   the diverse mode with the plain top 5; `make native-cost`
+   ([quantrag/native_cost.py](quantrag/native_cost.py)) measures what the index costs. All read the
+   questions loaded by `make questions`; `make reproduce` runs all but `builds` and `m-sweep`
+   (several minutes each).
 5. Every query vector is converted to MariaDB's binary format once, before timing. Each timed pass
    follows an untimed warm-up pass; times are medians; every experiment ran at least twice, and a
    prediction was written down before the `ef_search` sweep and the filtered-search experiment.
