@@ -1,4 +1,4 @@
-.PHONY: setup db schema ingest questions search eval atlas sweep filters builds m-sweep diversity join-path native-cost examples charts reproduce test test-db clean
+.PHONY: setup db schema ingest links questions search eval atlas sweep filters builds m-sweep diversity join-path native-cost examples charts reproduce test test-db clean
 
 VENV = .venv
 PY = $(VENV)/bin/python
@@ -10,7 +10,7 @@ NAME ?=
 # Run name used by `make reproduce`, so it never overwrites the committed results.
 REPRO ?= repro
 
-setup: $(VENV) ingest questions
+setup: $(VENV) ingest links questions
 
 $(VENV): requirements.txt
 	python3 -m venv $(VENV)
@@ -29,6 +29,10 @@ schema: db
 
 ingest: schema $(VENV)
 	$(PY) -m quantrag.ingest
+
+# Links between corpus articles, from the committed snapshot data_quant/links.jsonl
+links: db $(VENV)
+	$(PY) -m quantrag.links
 
 # Load data_quant/questions.csv into the questions table (needs the articles loaded first).
 questions: db $(VENV)
