@@ -130,6 +130,24 @@ contain only letters, digits, `_` and `-`.
 
 `make clean` removes the database **and its stored data**.
 
+### Tests
+
+```bash
+make test       # 64 unit tests: chunking, metrics, CLI flags, SQL parameter order; no database
+make test-db    # 14 integration tests against the running server
+```
+
+`make test-db` builds a separate database, `quantrag_test`, from the schema files and 30 real
+passages with their stored vectors ([tests/fixtures/mini_corpus.json](tests/fixtures/mini_corpus.json)),
+runs every changing test inside a transaction that is rolled back, and drops the database at the
+end; your `quantrag` data is not touched. It checks that the search statements use the vector index
+(and that a rounded sort key and `IGNORE INDEX` do not), that deleting an article removes its
+passages from search, that an article used as a question's correct answer cannot be deleted, that
+deleting a rival keeps the question, that a rollback leaves nothing behind, and that a vector of the
+wrong dimension is refused. Both suites run in GitHub Actions
+([.github/workflows/tests.yml](.github/workflows/tests.yml)), the integration tests against a
+MariaDB 11.8 service container, where an unreachable server fails the job instead of skipping.
+
 ## Learn vector search in MariaDB
 
 Run these after [Setup](#setup). They need only the database, no Python. All the steps are in
