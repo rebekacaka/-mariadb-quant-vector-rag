@@ -158,6 +158,7 @@ Each experiment also has its own target:
 | `make native-cost` | `results/native_cost.csv` | insert time with and without the vector index, index size, embedding vs search time, 2 runs |
 | `make deletes` | `results/deletes.csv` | recall, empty results and graph size after deletes (direct and by cascade), updates and re-inserts, 10 builds each |
 | `make concurrency` | `results/concurrency.csv` | passages inserted while another session reads: found through the index, per isolation level, 6 builds each |
+| `make mechanisms` | `results/mechanisms.csv` | why the join is exact (`ANALYZE` across `mhnsw_ef_search`) and why `VEC_FromText` in `ORDER BY` is slow (cost per row scanned), 2 runs |
 
 Without `NAME`, the experiment targets write the files without a suffix. A run name may
 contain only letters, digits, `_` and `-`.
@@ -687,9 +688,15 @@ recall@10 against the exact scan for the 60 questions.
 
 Both plans show `key = embedding`, but the join took a median of about 2.8 ms at every setting
 against about 0.2 ms for `chunks` alone ([results/join_path.csv](results/join_path.csv)).
-`mhnsw_ef_search` governs only the single-table form. We think that without a `LIMIT` pushed down
-to the index, the graph search is not cut off at `ef_search`; we have not confirmed this in the
-server source. The derived-table form (step 2, `VECTOR_SQL`) keeps the fast, approximate path; the
+`mhnsw_ef_search` governs only the single-table form. Why, measured with `ANALYZE`
+([quantrag/mechanisms.py](quantrag/mechanisms.py), `make mechanisms`, 2 runs,
+[results/mechanisms.csv](results/mechanisms.csv)): both shapes read only 10 rows from `chunks`, so
+the extra time is spent in the graph search before the first row. The join took 2.15 to 2.30 ms at
+every `ef_search` from 20 to 10,000; the single-table form reached the same time only with
+`ef_search` at the size of the table or above (2.1 to 2.2 ms at 5,103 and 10,000; 1.9 ms at 4,000).
+So when `chunks` is joined, the graph search is as wide as the table, which is why it is exact. The
+single-table form is already exact at `ef_search` 1,000 (0.8 ms), so a join is not the cheap way to
+an exact answer. The derived-table form (step 2, `VECTOR_SQL`) keeps the fast, approximate path; the
 join form trades about 2.5 ms for exact results, which is also why filtered search in one statement
 (section 2) loses nothing.
 
@@ -697,9 +704,12 @@ join form trades about 2.5 ms for exact results, which is also why filtered sear
 With `VEC_FromText(?)` in the statement, the exact search took a median of 656 and 658 ms in two
 runs; binding a vector converted once beforehand took 6.7 ms (`make traps`, 10 questions,
 [results/traps.csv](results/traps.csv)). The index search barely notices (0.82 to 0.88 ms against
-0.40 to 0.66 ms), because it computes few distances. We suspect the text is converted again for
-every row compared, but have not proven it. Every timed statement in this project therefore binds a
-vector converted once.
+0.40 to 0.66 ms), because it computes few distances. The text is converted again for every row
+compared (`make mechanisms`, 2 runs, 10 questions,
+[results/mechanisms.csv](results/mechanisms.csv)): one `VEC_FromText` of a question vector took 94
+to 112 µs, measured alone with `BENCHMARK(1000, ...)`, and the exact scan over the first N rows
+took 95 to 110 µs per row more with the text than with bytes, for every N from 500 to 5,103. Every
+timed statement in this project therefore binds a vector converted once.
 
 ### 6. One passage per article finds two more answers, not significantly
 
@@ -804,9 +814,11 @@ The effect of the first two on search quality is not measured yet.
    the diverse mode with the plain top 5; `make native-cost`
    ([quantrag/native_cost.py](quantrag/native_cost.py)) measures what the index costs; `make deletes`
    ([quantrag/deletes.py](quantrag/deletes.py)) and `make concurrency`
-   ([quantrag/concurrency.py](quantrag/concurrency.py)) change the passages of scratch builds. All
-   read the questions loaded by `make questions`; `make reproduce` runs all but `builds`, `m-sweep`,
-   `deletes` and `concurrency` (several minutes each).
+   ([quantrag/concurrency.py](quantrag/concurrency.py)) change the passages of scratch builds;
+   `make mechanisms` ([quantrag/mechanisms.py](quantrag/mechanisms.py)) tests two explanations with
+   `ANALYZE` and `BENCHMARK`. All read the questions loaded by `make questions`; `make reproduce`
+   runs all but `builds`, `m-sweep`, `deletes`, `concurrency` and `mechanisms` (a minute or more
+   each).
 5. Every query vector is converted to MariaDB's binary format once, before timing. Each timed pass
    follows an untimed warm-up pass; times are medians; every experiment ran at least twice, and a
    prediction was written down before the `ef_search` sweep and the filtered-search experiment.
