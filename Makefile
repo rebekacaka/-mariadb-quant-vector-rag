@@ -1,4 +1,4 @@
-.PHONY: setup setup-sql db user schema ingest links questions search eval atlas sweep filters builds m-sweep diversity join-path traps restart-effect native-cost examples charts check-numbers reproduce test test-db clean
+.PHONY: setup setup-sql db user schema ingest links questions search eval atlas sweep filters builds m-sweep diversity join-path traps restart-effect native-cost deletes examples charts check-numbers reproduce test test-db clean
 
 VENV = .venv
 PY = $(VENV)/bin/python
@@ -119,6 +119,12 @@ join-path: db $(VENV)
 native-cost: db $(VENV)
 	$(PY) -m quantrag.native_cost $(NAME)
 
+# Deleting and updating passages: recall, empty results and index size after each change, on
+# fresh scratch builds with a real ON DELETE CASCADE, 5 builds per condition, 2 runs:
+# results/deletes[_$(NAME)].csv (scratch tables, dropped)
+deletes: db $(VENV)
+	$(PY) -m quantrag.deletes $(NAME)
+
 # The README tutorial as one script (no Python needed); output kept in results/examples.txt
 examples: db
 	docker compose exec -T db sh -c 'mariadb -u"$$MARIADB_USER" -p"$$MARIADB_PASSWORD" --default-character-set=utf8mb4 --table --verbose "$$MARIADB_DATABASE"' < sql/examples.sql > results/examples.txt
@@ -133,6 +139,7 @@ reproduce: questions
 	$(PY) -m quantrag.join_path $(REPRO)
 	$(PY) -m quantrag.diversity $(REPRO)
 	$(PY) -m quantrag.traps $(REPRO)
+	$(PY) -m quantrag.deletes $(REPRO)
 	$(PY) -m quantrag.native_cost $(REPRO)
 
 clean:
