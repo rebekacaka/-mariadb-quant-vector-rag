@@ -333,8 +333,8 @@ is our decision log; the measured evidence is in `results/`.
 | Title prefix | Every chunk starts with `Title > Section` | Short passages ("Definition") are otherwise unsearchable; the prefix ties them to their topic | The prefix words count toward the 200 |
 | Embedding model | `BAAI/bge-small-en-v1.5`, 384 dimensions, normalised, with its query instruction | Runs on a laptop CPU with no API key, so anyone can reproduce the corpus vectors; small vectors keep the index small | A lower quality ceiling than larger models; no other model was compared. Embedding one question takes 11.7 ms on our CPU ([results/native_cost.csv](results/native_cost.csv)) |
 | Distance | Cosine (`DISTANCE=COSINE`) | The model is trained with cosine similarity and its vectors are normalised; the index must be built for the same function the queries use | None found |
-| `M` | 6 (MariaDB's default) | Start from the default and measure, rather than copy a value tuned on another corpus | Fewer links per node than common recommendations (16); an `M` sweep is planned |
-| `mhnsw_ef_search` | 20 (the default) for all measurements; **40 recommended** | See the table below: 40 raises recall and halves the spread between builds for well under 1 ms | We kept 20 so all experiments share one setting |
+| `M` | 6 (MariaDB's default) in our schema; **16 recommended** for a new deployment | We started from the default to measure rather than copy a value tuned on another corpus. The `M` sweep below then showed `M=16` reaching recall@10 0.99 at the default `ef_search` | `M=16` makes inserts 2.6 times slower. We kept 6 because changing it now would rebuild the index every other result here was measured on |
+| `mhnsw_ef_search` | 20 (the default) for all measurements | With `M=6`, 40 raises recall and narrows the spread between builds for well under 1 ms (first table below); with `M=16`, 20 is already enough | We kept 20 so all experiments share one setting |
 | Filtered search | Filter in the same statement (`--strategy auto`) | Measured best of three strategies (section 2 of What we found) | About 2 ms slower than oversampling, which loses neighbours |
 
 `mhnsw_ef_search` sweep (E-2, [quantrag/sweep.py](quantrag/sweep.py), `make sweep`, 5 runs on the
@@ -350,6 +350,26 @@ build made at ingest; range over the runs) and the build spread at the same sett
 
 Raw data: [results/sweep.csv](results/sweep.csv), [results/builds.csv](results/builds.csv). The
 lower values at ef 10 and 20 come from the first run in the session; later runs gave the upper ones.
+
+`M` sweep (E-5, [quantrag/m_sweep.py](quantrag/m_sweep.py), `make m-sweep`): each `M` was built 5
+times in each of 2 runs (10 builds), in a scratch copy of `chunks` filled with
+`INSERT ... SELECT`, so the effect of `M` is not mixed up with the luck of one build. Mean recall@10
+over the 10 builds, lowest build in brackets, and the mean of the per-build median query time:
+
+| `M` | insert 5,103 rows | ef 10 | ef 20 | ef 40 | ef 80 | ms at ef 20 |
+|---|---|---|---|---|---|---|
+| 6 | 0.86 s | 0.879 (0.827) | 0.937 (0.905) | 0.969 (0.935) | 0.988 (0.985) | 0.27 |
+| 16 | 2.26 s | 0.978 (0.958) | 0.991 (0.983) | 0.998 (0.997) | 0.999 (0.997) | 0.29 |
+| 32 | 5.86 s | 0.994 (0.990) | 0.996 (0.993) | 1.000 (0.998) | 1.000 (1.000) | 0.34 |
+
+Raw data: [results/m_sweep.csv](results/m_sweep.csv). `M=6` shows a ceiling here: it needs
+`ef_search` 80 to reach what `M=16` reaches at 10, and even then its worst build is lower. `M=16`
+at the default `ef_search` is the cheapest setting with every build above 0.98; `M=32` costs 2.6
+times the insert time of `M=16` for at most 0.016 more recall. On disk, the HNSW tablespace was
+13.6 MB for both `M=6` and `M=16` and 15.7 MB for `M=32` (the file grows in large steps, so small
+differences do not show). The hit@5 of the correct article hardly moves (0.76 to 0.77 at ef 20):
+on this corpus the index finds nearly the same top 5 either way, and what limits quality is the
+model, not the graph.
 
 ## What we found
 
@@ -592,7 +612,8 @@ Not measured, from building the project:
 - The article labels in [data_quant/questions.csv](data_quant/questions.csv) have not yet been
   reviewed by a second person.
 - Some questions contain the title of the correct article, which makes them easier.
-- One corpus, one machine, one embedding model, one index setting (`M=6`).
+- One corpus, one machine, one embedding model. The project's own index is `M=6`; `M=16` and `M=32`
+  were measured only on scratch builds.
 - Index-dependent numbers come from one index build each; section 4 gives the spread across builds.
 - Cosine distance only says which passages are closest, not whether they answer the question.
 - Chunks over 512 tokens are only partly embedded.
