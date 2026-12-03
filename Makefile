@@ -1,4 +1,4 @@
-.PHONY: setup db schema ingest links questions search eval atlas sweep filters builds m-sweep diversity join-path native-cost examples charts reproduce test test-db clean
+.PHONY: setup db schema ingest links questions search eval atlas sweep filters builds m-sweep diversity join-path traps native-cost examples charts reproduce test test-db clean
 
 VENV = .venv
 PY = $(VENV)/bin/python
@@ -64,6 +64,11 @@ filters: db $(VENV)
 builds: db $(VENV)
 	$(PY) -m quantrag.builds $(NAME)
 
+# Query traps, E-8: which ways of writing the search lose the vector index (EXPLAIN), and the cost
+# of converting the query vector inside the statement, 2 runs: results/traps[_$(NAME)].csv
+traps: db $(VENV)
+	$(PY) -m quantrag.traps $(NAME)
+
 # HNSW M sweep, E-5: M = 6, 16, 32, 5 fresh scratch builds each per run, 2 runs:
 # results/m_sweep[_$(NAME)].csv. The chunks table is not modified.
 m-sweep: db $(VENV)
@@ -97,6 +102,7 @@ reproduce: questions
 	$(PY) -m quantrag.filters $(REPRO)
 	$(PY) -m quantrag.join_path $(REPRO)
 	$(PY) -m quantrag.diversity $(REPRO)
+	$(PY) -m quantrag.traps $(REPRO)
 	$(PY) -m quantrag.native_cost $(REPRO)
 
 clean:

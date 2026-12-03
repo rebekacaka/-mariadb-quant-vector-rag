@@ -1,0 +1,25 @@
+run,part,shape,vector_index_used,median_ms
+1,plan,cosine distance (reference),True,
+1,plan,"VEC_DISTANCE, the index's own metric",True,
+1,plan,"cosine, arguments swapped",True,
+1,plan,ROUND() in the sort key,False,
+1,plan,Euclidean distance on a cosine index,False,
+1,plan,"similarity 1 - distance, DESC",False,
+1,plan,farthest first (DESC),False,
+1,plan,no LIMIT,False,
+1,time,"exact, vector as text in VEC_FromText",,655.707
+1,time,"exact, vector converted once (binary)",,6.678
+1,time,"index, vector as text in VEC_FromText",,0.88
+1,time,"index, vector converted once (binary)",,0.661
+2,plan,cosine distance (reference),True,
+2,plan,"VEC_DISTANCE, the index's own metric",True,
+2,plan,"cosine, arguments swapped",True,
+2,plan,ROUND() in the sort key,False,
+2,plan,Euclidean distance on a cosine index,False,
+2,plan,"similarity 1 - distance, DESC",False,
+2,plan,farthest first (DESC),False,
+2,plan,no LIMIT,False,
+2,time,"exact, vector as text in VEC_FromText",,658.397
+2,time,"exact, vector converted once (binary)",,6.694
+2,time,"index, vector as text in VEC_FromText",,0.817
+2,time,"index, vector converted once (binary)",,0.402
