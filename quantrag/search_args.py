@@ -1,0 +1,93 @@
+"""Parse and check the command line of ``python -m quantrag.search`` (the CLI contract, doc 05 §6).
+
+Kept apart from ``quantrag.search`` so that every rule about flags can be unit tested without a
+database or the embedding model (``tests/test_search_args.py``). What it enforces:
+
+- ``QUESTION`` is required (all remaining words, joined with spaces); empty means usage and exit 2;
+- ``--k`` is between 1 and 100; ``--min-words`` is 0 or more;
+- ``--mode hybrid`` takes no filter: fusing a filtered vector list with an unfiltered keyword list
+  would silently mix filtered and unfiltered results, so it is refused with exit 2;
+- ``--strategy`` applies only when a filter is given; it says how the filter is applied
+  (``quantrag.queries``): ``index`` (filter in the statement, the optimizer may use the vector
+  index), ``exact`` (scan without the index), ``oversample`` (N nearest through the index, then
+  filter) or ``auto`` (oversample, falling back to exact if fewer than k rows come back).
+
+Whether a ``--category`` exists is checked later against the database, because the list of
+categories lives there.
+
+Usage (as a library):
+    from quantrag.search_args import parse_args
+    args = parse_args(["--category", "risk", "--explain", "what", "is", "value", "at", "risk"])
+"""
+
+import argparse
+from dataclasses import dataclass
+from typing import List, Optional, Sequence
+
+MODES = ["vector", "hybrid"]
+STRATEGIES = ["auto", "exact", "index", "oversample"]
+MAX_K = 100
+
+
+@dataclass(frozen=True)
+class SearchArgs:
+    question: str
+    k: int
+    mode: str
+    category: Optional[str]
+    min_words: Optional[int]
+    strategy: str
+    explain: bool
+
+    @property
+    def filtered(self) -> bool:
+        return self.category is not None or self.min_words is not None
+
+
+def _k(text: str) -> int:
+    value = int(text)
+    if not 1 <= value <= MAX_K:
+        raise argparse.ArgumentTypeError(f"must be between 1 and {MAX_K}")
+    return value
+
+
+def _min_words(text: str) -> int:
+    value = int(text)
+    if value < 0:
+        raise argparse.ArgumentTypeError("must be 0 or more")
+    return value
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="python -m quantrag.search",
+        description="Search 204 quantitative-finance Wikipedia articles by meaning, in MariaDB.",
+        epilog='example: python -m quantrag.search --category risk --explain "what is value at risk"',
+    )
+    parser.add_argument("question", nargs="*", metavar="QUESTION", help="the question, in plain words")
+    parser.add_argument("--k", type=_k, default=5, help="number of passages (1-100, default 5)")
+    parser.add_argument("--mode", choices=MODES, default="vector",
+                        help="vector: nearest passages; hybrid: vector + FULLTEXT fused by RRF")
+    parser.add_argument("--category", help="only articles in this theme, e.g. risk")
+    parser.add_argument("--min-words", type=_min_words, dest="min_words",
+                        help="only passages of at least N words")
+    parser.add_argument("--strategy", choices=STRATEGIES, default="auto",
+                        help="how a filter is applied (default auto)")
+    parser.add_argument("--explain", action="store_true",
+                        help="print the query plan and whether the vector index is used")
+    return parser
+
+
+def parse_args(argv: Sequence[str]) -> SearchArgs:
+    """Parse ``argv`` (without the program name). Exits with code 2 on a usage error."""
+    parser = build_parser()
+    ns = parser.parse_args(list(argv))
+    words: List[str] = ns.question
+    question = " ".join(words).strip()
+    if not question:
+        parser.error("a QUESTION is required")
+    args = SearchArgs(question=question, k=ns.k, mode=ns.mode, category=ns.category,
+                      min_words=ns.min_words, strategy=ns.strategy, explain=ns.explain)
+    if args.mode == "hybrid" and args.filtered:
+        parser.error("--mode hybrid does not take --category or --min-words")
+    return args

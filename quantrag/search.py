@@ -4,70 +4,147 @@ How a search runs:
 
 1. the question gets the BGE instruction prefix ``QUERY_PREFIX`` (the model was trained to expect
    it on queries, not on passages) and is embedded into 384 numbers;
-2. ``SEARCH_SQL`` finds the k chunks with the smallest ``VEC_DISTANCE_COSINE`` to the question,
-   inside a subquery, so MariaDB can answer it with the HNSW vector index;
-3. only those k rows are then joined to ``articles`` to get their titles.
+2. the numbers are converted once into MariaDB's binary ``VECTOR`` with ``VEC_FromText`` and bound
+   as a parameter, so the conversion is not repeated for each row;
+3. one statement from ``quantrag.queries`` finds the passages, chosen by the flags:
 
-The order of steps 2 and 3 is the lesson of this file. Written as a plain
-``chunks JOIN articles ... ORDER BY distance LIMIT k``, the same query makes the optimizer start
-from ``articles`` and skip the vector index (put EXPLAIN in front of it and look at the ``key``
-column). Taking the nearest chunks first keeps the index and still returns relational data in
-one statement.
+   - ``--mode vector`` (default): the k nearest chunks, taken in a derived table through the HNSW
+     vector index, then joined to ``articles`` for the titles;
+   - ``--category`` and ``--min-words`` restrict the search with ordinary SQL predicates in the
+     same statement. ``--strategy`` says how: ``index`` (the optimizer reads the vector index in
+     distance order and drops rows the filter rejects), ``exact`` (scan every admitted row, index
+     off), ``oversample`` (k x 20 nearest through the index, then filter) or ``auto``
+     (oversample, and fall back to exact if fewer than k rows survive the filter);
+   - ``--mode hybrid``: vector and ``FULLTEXT`` keyword rankings fused by reciprocal rank fusion.
 
-For each of the top 5 passages it prints the cosine distance (0 means the same direction;
-smaller is closer), ``Title > Section``, and the first 200 characters of the passage.
+``--explain`` prints the query plan of the statement that actually ran and says whether MariaDB
+used the vector index (``key = embedding``). This is how to see the feature at work.
+
+For each passage it prints the score (cosine distance: 0 means the same direction, smaller is
+closer; for hybrid the fused RRF score, larger is better), ``Title > Section``, and the first 200
+characters of the passage.
+
+Exit codes: 0 found, 1 database unreachable, 2 usage error or unknown category.
 
 Usage: .venv/bin/python -m quantrag.search "how much do traders expect a stock price to move"
-       make search Q="what is value at risk"
+       .venv/bin/python -m quantrag.search --category risk --explain "what is value at risk"
+       make search Q="what is value at risk" ARGS="--min-words 80 --strategy exact"
 """
 
 import sys
-from typing import Any, Sequence, Tuple
+from typing import Any, Dict, List, Sequence, Tuple
 
+import pymysql
 from pymysql.cursors import Cursor
 from sentence_transformers import SentenceTransformer
 
 from quantrag.db import connect
 from quantrag.embedding import embed, load_model, to_vector_text
+from quantrag.queries import (CATEGORIES_SQL, DEFAULT_OVERSAMPLE, FILTERED_EXACT_SQL,
+                              FILTERED_INDEX_SQL, FILTERED_OVERSAMPLE_SQL, HYBRID_SEARCH_SQL,
+                              VECTOR_SQL, filtered_params, hybrid_params, oversample_params,
+                              plan_rows, uses_vector_index, vector_params)
+from quantrag.search_args import SearchArgs, parse_args
 
-#instruction the BGE model card suggests putting before search queries
+# instruction the BGE model card suggests putting before search queries
 QUERY_PREFIX = "Represent this sentence for searching relevant passages: "
 
-# nner query uses the vector index; the join happens afterwards so MariaDB can use the HNSW index first
-#before matching article titles, otherwise joining first would force a slow scan over all rows
-SEARCH_SQL = """
-SELECT a.title, n.section, n.distance, n.chunk_text
-FROM (
-    SELECT article_id, section, chunk_text,
-           VEC_DISTANCE_COSINE(embedding, VEC_FromText(%s)) AS distance
-    FROM chunks
-    ORDER BY distance
-    LIMIT %s
-) AS n
-JOIN articles a ON a.article_id = n.article_id
-ORDER BY n.distance
-"""
+Rows = Sequence[Tuple[Any, ...]]
 
 
-#embeds the user question with the BGE retrieval prefix and runs the nearest neighbor query
-#returns the top k closest chunks along with their article title, section, and cosine distance
-def search(cursor: Cursor, model: SentenceTransformer, question: str, k: int = 5) -> Sequence[Tuple[Any, ...]]:
-    vector = embed(model, [QUERY_PREFIX + question])[0] #grab index 0 since embed takes a list and returns a 2D array
-    cursor.execute(SEARCH_SQL, (to_vector_text(vector), k))
-    return cursor.fetchall()
+def to_binary(cursor: Cursor, model: SentenceTransformer, question: str) -> bytes:
+    """Embed the question and convert it once to MariaDB's binary VECTOR format."""
+    values = embed(model, [QUERY_PREFIX + question])[0]
+    cursor.execute("SELECT VEC_FromText(%s)", (to_vector_text(values),))
+    row = cursor.fetchone()
+    assert row is not None
+    return row[0]
+
+
+def categories(cursor: Cursor) -> List[str]:
+    cursor.execute(CATEGORIES_SQL)
+    return [row[0] for row in cursor.fetchall()]
+
+
+def choose_statement(args: SearchArgs, vector: bytes) -> Tuple[str, Tuple[Any, ...]]:
+    """The statement and parameters for the flags; ``auto`` starts as ``oversample``."""
+    if args.mode == "hybrid":
+        return HYBRID_SEARCH_SQL, hybrid_params(vector, args.question, args.k)
+    if not args.filtered:
+        return VECTOR_SQL, vector_params(vector, args.k)
+    if args.strategy == "exact":
+        return FILTERED_EXACT_SQL, filtered_params(vector, args.category, args.min_words, args.k)
+    if args.strategy == "index":
+        return FILTERED_INDEX_SQL, filtered_params(vector, args.category, args.min_words, args.k)
+    candidates = args.k * DEFAULT_OVERSAMPLE
+    return FILTERED_OVERSAMPLE_SQL, oversample_params(vector, candidates, args.category,
+                                                      args.min_words, args.k)
+
+
+def run_search(cursor: Cursor, args: SearchArgs, vector: bytes) -> Tuple[Rows, str, Tuple[Any, ...]]:
+    """Run the search; return the rows and the statement that produced them."""
+    sql, params = choose_statement(args, vector)
+    cursor.execute(sql, params)
+    rows = cursor.fetchall()
+    # we chose to fall back to the exact scan over returning a short list, because a user who asks
+    # for k passages should get k, at the cost of a second, slower query for selective filters
+    if args.filtered and args.strategy == "auto" and len(rows) < args.k:
+        print(f"note: filter is selective, only {len(rows)} of {args.k} passages among the "
+              f"{args.k * DEFAULT_OVERSAMPLE} nearest; fell back to an exact scan", file=sys.stderr)
+        sql = FILTERED_EXACT_SQL
+        params = filtered_params(vector, args.category, args.min_words, args.k)
+        cursor.execute(sql, params)
+        rows = cursor.fetchall()
+    return rows, sql, params
+
+
+def explain(cursor: Cursor, sql: str, params: Tuple[Any, ...]) -> List[Dict[str, Any]]:
+    # the EXPLAIN keyword is fixed text in front of a fixed statement; values stay bound parameters
+    cursor.execute("EXPLAIN " + sql, params)
+    columns = [d[0] for d in cursor.description or []]
+    return plan_rows(columns, cursor.fetchall())
+
+
+def print_plan(plan: List[Dict[str, Any]]) -> None:
+    print("query plan (EXPLAIN):")
+    for row in plan:
+        print(f"  table={row.get('table')} type={row.get('type')} key={row.get('key')} "
+              f"rows={row.get('rows')} {row.get('Extra') or ''}".rstrip())
+    used = "yes" if uses_vector_index(plan) else "no"
+    print(f"vector index used: {used}")
 
 
 def main() -> None:
-    question = " ".join(sys.argv[1:])
-    if not question:
-        print('usage: python -m quantrag.search "your question"')
-        return
-    model = load_model()
-    conn = connect()
+    args = parse_args(sys.argv[1:])
+    try:
+        conn = connect()
+    except (pymysql.err.OperationalError, FileNotFoundError) as exc:
+        print(f"cannot reach MariaDB ({exc}). Start it with `make db` (and `make setup` the "
+              f"first time).", file=sys.stderr)
+        sys.exit(1)
+
     with conn.cursor() as cursor:
-        for title, section, distance, text in search(cursor, model, question):
-            print(f"{distance:.3f}  {title} > {section}")
+        if args.category is not None:
+            known = categories(cursor)
+            if args.category not in known:
+                print(f"unknown category {args.category!r}; choose one of: {', '.join(known)}",
+                      file=sys.stderr)
+                conn.close()
+                sys.exit(2)
+
+        model = load_model()
+        vector = to_binary(cursor, model, args.question)
+        rows, sql, params = run_search(cursor, args, vector)
+
+        for title, section, score, text, _chunk_id in rows:
+            print(f"{score:.4f}  {title} > {section}" if args.mode == "hybrid"
+                  else f"{score:.3f}  {title} > {section}")
             print("      ", " ".join(text.split())[:200])
+        if not rows:
+            print("no passages matched", file=sys.stderr)
+
+        if args.explain:
+            print_plan(explain(cursor, sql, params))
     conn.close()
 
 
