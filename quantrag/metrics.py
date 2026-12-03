@@ -18,8 +18,9 @@ Usage (as a library):
     verdict(correct_pos=4, rival_pos=2)       # "confused"
 """
 
+import math
 import statistics
-from typing import Dict, List, Optional, Sequence
+from typing import Dict, List, Optional, Sequence, Set
 
 # finds the 1-based rank of the first passage belonging to the target article
 # returns None if the article never shows up in the returned list
@@ -52,6 +53,36 @@ def overlap_recall(found_ids: Sequence[int], truth_ids: Sequence[int]) -> float:
     if not truth_ids:
         return 1.0
     return len(set(found_ids) & set(truth_ids)) / len(set(truth_ids))
+
+
+def one_per_article(article_ids: Sequence[int]) -> List[int]:
+    """The ranked list with each article kept only at its first (best) position.
+
+    The pure-Python counterpart of ``queries.DIVERSE_SQL``, used to check it and in tests.
+    """
+    seen: Set[int] = set()
+    kept: List[int] = []
+    for article_id in article_ids:
+        if article_id not in seen:
+            seen.add(article_id)
+            kept.append(article_id)
+    return kept
+
+
+def sign_test(fixed: int, broke: int) -> float:
+    """Two-sided exact sign test p-value for ``fixed`` vs ``broke`` paired changes (doc 06 §3.7).
+
+    Under the null hypothesis a changed question is equally likely to be fixed or broken, so the
+    smaller count follows Binomial(n, 1/2) with n = fixed + broke. Ties (unchanged questions) are
+    left out, as the sign test prescribes. Returns 1.0 when nothing changed.
+    """
+    if fixed < 0 or broke < 0:
+        raise ValueError("counts must be 0 or more")
+    n = fixed + broke
+    if n == 0:
+        return 1.0
+    tail = sum(math.comb(n, i) for i in range(min(fixed, broke) + 1)) / 2 ** n
+    return min(1.0, 2 * tail)
 
 
 def spread(values: Sequence[float]) -> Dict[str, float]:

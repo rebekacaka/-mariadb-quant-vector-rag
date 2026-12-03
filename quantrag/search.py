@@ -16,7 +16,9 @@ How a search runs:
      admitted row, index off) or ``oversample`` (k x 20 nearest through the index, then filter;
      shown for comparison, it can return fewer than k rows). ``auto`` (default) is ``index``:
      in experiment E-3 it kept recall@5 at 1.0 for every filter, at about 3 ms;
-   - ``--mode hybrid``: vector and ``FULLTEXT`` keyword rankings fused by reciprocal rank fusion.
+   - ``--mode hybrid``: vector and ``FULLTEXT`` keyword rankings fused by reciprocal rank fusion;
+   - ``--mode diverse``: like ``vector``, but at most one passage per article (the best one among
+     the 50 nearest), so one long article cannot fill the whole list.
 
 ``--explain`` prints the query plan of the statement that actually ran and says whether MariaDB
 used the vector index (``key = embedding``). This is how to see the feature at work.
@@ -41,10 +43,10 @@ from sentence_transformers import SentenceTransformer
 
 from quantrag.db import connect
 from quantrag.embedding import embed, load_model, to_vector_text
-from quantrag.queries import (CATEGORIES_SQL, DEFAULT_OVERSAMPLE, FILTERED_EXACT_SQL,
+from quantrag.queries import (CATEGORIES_SQL, DEFAULT_OVERSAMPLE, DIVERSE_SQL, FILTERED_EXACT_SQL,
                               FILTERED_INDEX_SQL, FILTERED_OVERSAMPLE_SQL, HYBRID_SEARCH_SQL,
-                              VECTOR_SQL, filtered_params, hybrid_params, oversample_params,
-                              plan_rows, uses_vector_index, vector_params)
+                              VECTOR_SQL, diverse_params, filtered_params, hybrid_params,
+                              oversample_params, plan_rows, uses_vector_index, vector_params)
 from quantrag.search_args import SearchArgs, parse_args
 
 # instruction the BGE model card suggests putting before search queries
@@ -71,6 +73,8 @@ def choose_statement(args: SearchArgs, vector: bytes) -> Tuple[str, Tuple[Any, .
     """The statement and parameters for the flags; ``auto`` means ``index``."""
     if args.mode == "hybrid":
         return HYBRID_SEARCH_SQL, hybrid_params(vector, args.question, args.k)
+    if args.mode == "diverse":
+        return DIVERSE_SQL, diverse_params(vector, args.k)
     if not args.filtered:
         return VECTOR_SQL, vector_params(vector, args.k)
     if args.strategy == "exact":

@@ -5,8 +5,9 @@ There is one statement per mode and strategy, each a single SQL statement that c
 the SQL client with a stored vector in ``@q`` (``sql/examples.sql`` shows the same text):
 
 - ``VECTOR_SQL``: the k nearest chunks, taken in a derived table so the HNSW vector index answers
-  them, then joined to ``articles``. Written as a plain join, the optimizer starts from
-  ``articles`` and skips the index (README, "Two query traps").
+  them, then joined to ``articles``. This is the fast, approximate form: the ``LIMIT`` reaches the
+  index. Written as a plain join with no derived table, the index is still used but the search
+  becomes exact and about ten times slower (experiment E-14, ``quantrag.join_path``).
 - ``FILTERED_INDEX_SQL`` (strategy *index*): the filter sits in the ``WHERE`` and the optimizer
   is free to choose. MariaDB 11.8 reads the vector index in distance order and drops the rows the
   filter rejects (``EXPLAIN``: ``key = embedding``, ``Using where``). Whether that still returns
@@ -23,6 +24,11 @@ key is the bare distance function. ``ORDER BY ROUND(VEC_DISTANCE_COSINE(...), 3)
 it) turns the plan into a full scan and sort. Round in the ``SELECT`` list, never in the sort key.
 - ``HYBRID_SEARCH_SQL``: vector and ``FULLTEXT`` rankings merged by reciprocal rank fusion inside
   one statement, as in ``quantrag.atlas`` but returning titles and passages.
+- ``DIVERSE_SQL``: at most one passage per article. The 50 nearest chunks come from the index in
+  a derived table, ``ROW_NUMBER() OVER (PARTITION BY article_id ORDER BY distance)`` numbers the
+  chunks of each article, and only each article's best chunk is kept. Long articles have many
+  chunks, so a plain top 5 can be filled by one article; this mode shows 5 different articles
+  (experiment E-4, ``quantrag.diversity``, measures whether that helps).
 
 How the filters stay safe and fixed: each filter is written once as ``(%s IS NULL OR <predicate>)``
 and its value is bound twice. An absent filter is bound as NULL, which makes the condition true.
@@ -128,6 +134,26 @@ ORDER BY fused.rrf DESC, fused.chunk_id
 LIMIT %s
 """
 
+# one passage per article among the DIVERSE_CANDIDATES nearest chunks (doc 05 §5); the window
+# function runs on those 50 rows only, the derived table keeps the vector index (EXPLAIN checked)
+DIVERSE_SQL = """
+SELECT a.title, ranked.section, ranked.distance, ranked.chunk_text, ranked.chunk_id
+FROM (
+    SELECT n.*, ROW_NUMBER() OVER (PARTITION BY n.article_id ORDER BY n.distance, n.chunk_id) AS rn
+    FROM (
+        SELECT chunk_id, article_id, section, chunk_text,
+               VEC_DISTANCE_COSINE(embedding, %s) AS distance
+        FROM chunks
+        ORDER BY distance
+        LIMIT %s
+    ) AS n
+) AS ranked
+JOIN articles a ON a.article_id = ranked.article_id
+WHERE ranked.rn = 1
+ORDER BY ranked.distance, ranked.chunk_id
+LIMIT %s
+"""
+
 CATEGORIES_SQL = "SELECT DISTINCT category FROM articles ORDER BY category"
 
 # how many chunks a filter admits; same two predicates as the filtered statements
@@ -138,6 +164,9 @@ JOIN articles a ON a.article_id = c.article_id
 WHERE (%s IS NULL OR a.category = %s)
   AND (%s IS NULL OR c.word_count >= %s)
 """
+
+# chunks the diverse mode chooses from; fixed before E-4 was run (doc 05 §5)
+DIVERSE_CANDIDATES = 50
 
 # oversample factor of the "auto" strategy: 5 x 20 = 100 candidates from the index (doc 05 §3.4)
 DEFAULT_OVERSAMPLE = 20
@@ -168,6 +197,13 @@ def oversample_params(vector: bytes, candidates: int, category: Optional[str],
 
 def hybrid_params(vector: bytes, text: str, k: int) -> Tuple[Any, ...]:
     return (vector, text, text, k)
+
+
+def diverse_params(vector: bytes, k: int, candidates: int = DIVERSE_CANDIDATES) -> Tuple[Any, ...]:
+    """Parameters for ``DIVERSE_SQL``: ``k`` articles from the ``candidates`` nearest chunks."""
+    if candidates < k:
+        raise ValueError(f"candidates ({candidates}) must be at least k ({k})")
+    return (vector, candidates, k)
 
 
 def uses_vector_index(plan: Sequence[Dict[str, Any]]) -> bool:

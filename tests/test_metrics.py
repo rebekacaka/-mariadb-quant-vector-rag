@@ -9,7 +9,8 @@ Usage: make test
 
 import pytest
 
-from quantrag.metrics import first_position, overlap_recall, spread, verdict
+from quantrag.metrics import (first_position, one_per_article, overlap_recall, sign_test, spread,
+                              verdict)
 
 
 # make sure positions are 1-based and stop at the first occurrence
@@ -57,3 +58,18 @@ def test_spread() -> None:
 def test_spread_of_nothing_is_an_error() -> None:
     with pytest.raises(ValueError):
         spread([])
+
+
+def test_one_per_article_keeps_each_article_at_its_best_rank() -> None:
+    assert one_per_article([3, 3, 7, 3, 1, 7]) == [3, 7, 1]
+    assert one_per_article([]) == []
+
+
+def test_sign_test() -> None:
+    assert sign_test(0, 0) == 1.0
+    assert sign_test(1, 1) == 1.0
+    assert sign_test(5, 0) == pytest.approx(2 / 32)        # 2 x (1/2)^5
+    assert sign_test(0, 5) == sign_test(5, 0)               # two-sided, symmetric
+    assert sign_test(8, 2) == pytest.approx(2 * 56 / 1024)  # P(X <= 2), n = 10
+    with pytest.raises(ValueError):
+        sign_test(-1, 2)

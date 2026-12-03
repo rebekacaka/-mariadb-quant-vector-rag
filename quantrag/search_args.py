@@ -7,6 +7,8 @@ database or the embedding model (``tests/test_search_args.py``). What it enforce
 - ``--k`` is between 1 and 100; ``--min-words`` is 0 or more;
 - ``--mode hybrid`` takes no filter: fusing a filtered vector list with an unfiltered keyword list
   would silently mix filtered and unfiltered results, so it is refused with exit 2;
+- ``--mode diverse`` (one passage per article) takes no filter either, and ``--k`` at most 50,
+  the number of nearest chunks it picks articles from;
 - ``--strategy`` applies only when a filter is given; it says how the filter is applied
   (``quantrag.queries``): ``index`` (filter in the statement, the optimizer may use the vector
   index), ``exact`` (scan without the index), ``oversample`` (N nearest through the index, then
@@ -25,7 +27,9 @@ import argparse
 from dataclasses import dataclass
 from typing import List, Optional, Sequence
 
-MODES = ["vector", "hybrid"]
+from quantrag.queries import DIVERSE_CANDIDATES
+
+MODES = ["vector", "hybrid", "diverse"]
 STRATEGIES = ["auto", "exact", "index", "oversample"]
 MAX_K = 100
 
@@ -68,7 +72,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("question", nargs="*", metavar="QUESTION", help="the question, in plain words")
     parser.add_argument("--k", type=_k, default=5, help="number of passages (1-100, default 5)")
     parser.add_argument("--mode", choices=MODES, default="vector",
-                        help="vector: nearest passages; hybrid: vector + FULLTEXT fused by RRF")
+                        help="vector: nearest passages; hybrid: vector + FULLTEXT fused by RRF; "
+                             "diverse: one passage per article")
     parser.add_argument("--category", help="only articles in this theme, e.g. risk")
     parser.add_argument("--min-words", type=_min_words, dest="min_words",
                         help="only passages of at least N words")
@@ -89,6 +94,8 @@ def parse_args(argv: Sequence[str]) -> SearchArgs:
         parser.error("a QUESTION is required")
     args = SearchArgs(question=question, k=ns.k, mode=ns.mode, category=ns.category,
                       min_words=ns.min_words, strategy=ns.strategy, explain=ns.explain)
-    if args.mode == "hybrid" and args.filtered:
-        parser.error("--mode hybrid does not take --category or --min-words")
+    if args.mode in ("hybrid", "diverse") and args.filtered:
+        parser.error(f"--mode {args.mode} does not take --category or --min-words")
+    if args.mode == "diverse" and args.k > DIVERSE_CANDIDATES:
+        parser.error(f"--mode diverse takes --k up to {DIVERSE_CANDIDATES}")
     return args

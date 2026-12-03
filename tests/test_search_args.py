@@ -61,6 +61,16 @@ def test_unknown_mode_and_strategy_are_refused() -> None:
     assert usage_error(["--strategy", "fast", "q"]) == 2
 
 
+def test_diverse_mode() -> None:
+    args = parse_args(["--mode", "diverse", "--k", "10", "IV"])
+    assert args.mode == "diverse" and args.k == 10
+
+
+def test_diverse_refuses_filters_and_k_above_its_candidates() -> None:
+    assert usage_error(["--mode", "diverse", "--category", "risk", "q"]) == 2
+    assert usage_error(["--mode", "diverse", "--k", "51", "q"]) == 2
+
+
 def test_hybrid_with_a_filter_is_refused() -> None:
     assert usage_error(["--mode", "hybrid", "--category", "risk", "q"]) == 2
     assert usage_error(["--mode", "hybrid", "--min-words", "80", "q"]) == 2
