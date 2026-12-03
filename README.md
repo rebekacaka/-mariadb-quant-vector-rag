@@ -116,6 +116,7 @@ Each experiment also has its own target:
 | `make sweep NAME=b` | `results/sweep_b.csv` | recall and latency for `mhnsw_ef_search` 10 to 160, 5 runs |
 | `make filters` | `results/filters.csv`, `results/filters_plans.csv` | filtered search: recall, short results and time per strategy and filter, 2 runs, plus query plans |
 | `make join-path` | `results/join_path.csv` | chunks-only vs join statement on the same index, across `mhnsw_ef_search`, 2 runs |
+| `make examples` | `results/examples.txt` | the SQL tutorial below, run as one script |
 | `make builds` | `results/builds.csv` | recall and hit rates over 20 fresh index builds in a scratch table (your `chunks` table is not changed) |
 
 Without `NAME`, `atlas`, `sweep`, `filters`, `join-path` and `builds` write the files without a suffix. A run name may
@@ -125,7 +126,10 @@ contain only letters, digits, `_` and `-`.
 
 ## Learn vector search in MariaDB
 
-Run these after [Setup](#setup). They need only the database, no Python. Open the SQL client:
+Run these after [Setup](#setup). They need only the database, no Python. All eight steps are in
+[sql/examples.sql](sql/examples.sql): `make examples` runs them and saves the output to
+[results/examples.txt](results/examples.txt), which is where every table below comes from. To try
+them one at a time, open the SQL client:
 
 ```bash
 docker compose exec db sh -c 'mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" --default-character-set=utf8mb4 quantrag'
@@ -229,6 +233,51 @@ Put `ANALYZE` in front of it to run it and see what was actually read. In our ru
 through `key = embedding` with `r_rows = 168`, and `r_filtered` for `a` was 2.98%: MariaDB walked
 the index from the nearest passage outwards and kept going until 5 passages from the `risk` theme
 had passed. That is why the filter costs no recall ([filtered search](#2-filtered-search-in-one-statement)).
+
+### 6. Filter after the search, and lose everything
+
+A vector store that cannot filter forces the workaround: take the N nearest passages, then filter.
+
+```sql
+SELECT COUNT(*) AS rows_left_of_5
+FROM (SELECT a.title, n.distance
+      FROM (SELECT article_id, VEC_DISTANCE_COSINE(embedding, @q) AS distance
+            FROM chunks ORDER BY distance LIMIT 20) AS n
+      JOIN articles a ON a.article_id = n.article_id
+      WHERE a.category = 'risk'
+      ORDER BY n.distance LIMIT 5) AS oversampled;
+```
+
+The answer is **0**: all 20 nearest passages are about volatility, none from the `risk` theme. Step 5
+returned 5 with the filter in the statement.
+
+### 7. Two indexes, one choice
+
+With a length filter the optimizer can use the vector index or the B-tree index on `word_count`:
+
+```sql
+EXPLAIN SELECT c.chunk_id, VEC_DISTANCE_COSINE(c.embedding, @q) AS distance
+FROM chunks c WHERE c.word_count >= 200
+ORDER BY distance LIMIT 5;
+```
+
+It picks `key = embedding` with `Using where`. Add `IGNORE INDEX (embedding)` after `chunks c` and
+the plan becomes `type = range`, `key = word_count`, 601 rows: only the long passages are compared.
+For this 12% filter that exact plan was the faster one (section 2 of [What we found](#what-we-found)).
+
+### 8. Meaning and keywords in one statement
+
+[sql/examples.sql](sql/examples.sql) step 8 sets `@text = 'implied volatility'` and fuses the 50
+nearest passages with the 50 best `FULLTEXT` matches by reciprocal rank fusion, using window
+functions and CTEs, no extra service:
+
+| title | section | rrf |
+|---|---|---|
+| Implied volatility | Introduction | 0.0323 |
+| Volatility smile | Implied volatility and historical volatility | 0.0310 |
+| Black–Scholes model | The volatility smile | 0.0306 |
+| Volatility (finance) | Volatility terminology | 0.0303 |
+| Volatility smile | Implied volatility surface | 0.0297 |
 
 ## How it works
 
