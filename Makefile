@@ -1,4 +1,4 @@
-.PHONY: setup db schema ingest questions search eval atlas sweep filters builds join-path reproduce test clean
+.PHONY: setup db schema ingest questions search eval atlas sweep filters builds join-path examples reproduce test clean
 
 VENV = .venv
 PY = $(VENV)/bin/python
@@ -64,6 +64,11 @@ builds: db $(VENV)
 # mhnsw_ef_search, 2 runs: results/join_path[_$(NAME)].csv
 join-path: db $(VENV)
 	$(PY) -m quantrag.join_path $(NAME)
+
+# The README tutorial as one script (no Python needed); output kept in results/examples.txt
+examples: db
+	docker compose exec -T db sh -c 'mariadb -uroot -p"$$MARIADB_ROOT_PASSWORD" --default-character-set=utf8mb4 --table --verbose "$$MARIADB_DATABASE"' < sql/examples.sql > results/examples.txt
+	cat results/examples.txt
 
 # Regenerate every core result into *_$(REPRO) files next to the committed ones.
 reproduce: questions

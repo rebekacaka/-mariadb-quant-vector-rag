@@ -1,0 +1,175 @@
+--------------
+SELECT chunk_id, LEFT(VEC_ToText(embedding), 60) AS first_numbers
+FROM chunks ORDER BY chunk_id LIMIT 1
+--------------
+
++----------+--------------------------------------------------------------+
+| chunk_id | first_numbers                                                |
++----------+--------------------------------------------------------------+
+|        1 | [-0.0295707,-0.0140064,-0.0596667,0.0463206,-0.0273069,-0.01 |
++----------+--------------------------------------------------------------+
+--------------
+SET @q = (SELECT c.embedding FROM chunks c
+          JOIN articles a ON a.article_id = c.article_id
+          WHERE a.title = 'Implied volatility' AND c.chunk_index = 0)
+--------------
+
+--------------
+SELECT a.title, n.section, ROUND(n.distance, 3) AS distance
+FROM (SELECT article_id, section, VEC_DISTANCE_COSINE(embedding, @q) AS distance
+      FROM chunks ORDER BY distance LIMIT 5) AS n
+JOIN articles a ON a.article_id = n.article_id
+ORDER BY n.distance
+--------------
+
++--------------------+----------------------------------------------+----------+
+| title              | section                                      | distance |
++--------------------+----------------------------------------------+----------+
+| Implied volatility | Introduction                                 |    0.000 |
+| Implied volatility | Definition                                   |    0.137 |
+| Implied volatility | As a measure of relative value               |    0.142 |
+| Volatility smile   | Implied volatility and historical volatility |    0.144 |
+| Implied volatility | As a price                                   |    0.147 |
++--------------------+----------------------------------------------+----------+
+--------------
+EXPLAIN SELECT chunk_id, VEC_DISTANCE_COSINE(embedding, @q) AS distance
+FROM chunks ORDER BY distance LIMIT 5
+--------------
+
++------+-------------+--------+-------+---------------+-----------+---------+------+------+-------+
+| id   | select_type | table  | type  | possible_keys | key       | key_len | ref  | rows | Extra |
++------+-------------+--------+-------+---------------+-----------+---------+------+------+-------+
+|    1 | SIMPLE      | chunks | index | NULL          | embedding | 1538    | NULL | 5    |       |
++------+-------------+--------+-------+---------------+-----------+---------+------+------+-------+
+--------------
+EXPLAIN SELECT a.title, VEC_DISTANCE_COSINE(c.embedding, @q) AS distance
+FROM chunks c JOIN articles a ON a.article_id = c.article_id
+ORDER BY distance LIMIT 5
+--------------
+
++------+-------------+-------+--------+---------------+-----------+---------+-----------------------+------+-------+
+| id   | select_type | table | type   | possible_keys | key       | key_len | ref                   | rows | Extra |
++------+-------------+-------+--------+---------------+-----------+---------+-----------------------+------+-------+
+|    1 | SIMPLE      | c     | index  | article_id    | embedding | 1538    | NULL                  | 5    |       |
+|    1 | SIMPLE      | a     | eq_ref | PRIMARY       | PRIMARY   | 4       | quantrag.c.article_id | 1    |       |
++------+-------------+-------+--------+---------------+-----------+---------+-----------------------+------+-------+
+--------------
+EXPLAIN SELECT a.title, ROUND(VEC_DISTANCE_COSINE(c.embedding, @q), 3) AS distance
+FROM chunks c JOIN articles a ON a.article_id = c.article_id
+ORDER BY distance LIMIT 5
+--------------
+
++------+-------------+-------+--------+---------------+---------+---------+-----------------------+------+----------------+
+| id   | select_type | table | type   | possible_keys | key     | key_len | ref                   | rows | Extra          |
++------+-------------+-------+--------+---------------+---------+---------+-----------------------+------+----------------+
+|    1 | SIMPLE      | c     | ALL    | article_id    | NULL    | NULL    | NULL                  | 4222 | Using filesort |
+|    1 | SIMPLE      | a     | eq_ref | PRIMARY       | PRIMARY | 4       | quantrag.c.article_id | 1    |                |
++------+-------------+-------+--------+---------------+---------+---------+-----------------------+------+----------------+
+--------------
+SELECT a.title, c.section, ROUND(VEC_DISTANCE_COSINE(c.embedding, @q), 3) AS dist
+FROM chunks c JOIN articles a ON a.article_id = c.article_id
+WHERE a.category = 'risk'
+ORDER BY VEC_DISTANCE_COSINE(c.embedding, @q) LIMIT 5
+--------------
+
++---------------------+--------------------------------------------------------+-------+
+| title               | section                                                | dist  |
++---------------------+--------------------------------------------------------+-------+
+| Financial risk      | Market risk                                            | 0.294 |
+| Copula (statistics) | Quantitative finance                                   | 0.295 |
+| Market risk         | Measuring the potential loss amount due to market risk | 0.300 |
+| Beta (finance)      | Special cases                                          | 0.300 |
+| Financial risk      | Hedging                                                | 0.301 |
++---------------------+--------------------------------------------------------+-------+
+--------------
+ANALYZE SELECT a.title, c.section, ROUND(VEC_DISTANCE_COSINE(c.embedding, @q), 3) AS dist
+FROM chunks c JOIN articles a ON a.article_id = c.article_id
+WHERE a.category = 'risk'
+ORDER BY VEC_DISTANCE_COSINE(c.embedding, @q) LIMIT 5
+--------------
+
++------+-------------+-------+--------+---------------+-----------+---------+-----------------------+------+--------+----------+------------+-------------+
+| id   | select_type | table | type   | possible_keys | key       | key_len | ref                   | rows | r_rows | filtered | r_filtered | Extra       |
++------+-------------+-------+--------+---------------+-----------+---------+-----------------------+------+--------+----------+------------+-------------+
+|    1 | SIMPLE      | c     | index  | article_id    | embedding | 1538    | NULL                  | 4222 | 168.00 |   100.00 |     100.00 |             |
+|    1 | SIMPLE      | a     | eq_ref | PRIMARY       | PRIMARY   | 4       | quantrag.c.article_id | 1    | 1.00   |   100.00 |       2.98 | Using where |
++------+-------------+-------+--------+---------------+-----------+---------+-----------------------+------+--------+----------+------------+-------------+
+--------------
+SELECT COUNT(*) AS rows_left_of_5
+FROM (SELECT a.title, n.distance
+      FROM (SELECT article_id, VEC_DISTANCE_COSINE(embedding, @q) AS distance
+            FROM chunks ORDER BY distance LIMIT 20) AS n
+      JOIN articles a ON a.article_id = n.article_id
+      WHERE a.category = 'risk'
+      ORDER BY n.distance LIMIT 5) AS oversampled
+--------------
+
++----------------+
+| rows_left_of_5 |
++----------------+
+|              0 |
++----------------+
+--------------
+EXPLAIN SELECT c.chunk_id, VEC_DISTANCE_COSINE(c.embedding, @q) AS distance
+FROM chunks c
+WHERE c.word_count >= 200
+ORDER BY distance LIMIT 5
+--------------
+
++------+-------------+-------+-------+---------------+-----------+---------+------+------+-------------+
+| id   | select_type | table | type  | possible_keys | key       | key_len | ref  | rows | Extra       |
++------+-------------+-------+-------+---------------+-----------+---------+------+------+-------------+
+|    1 | SIMPLE      | c     | index | word_count    | embedding | 1538    | NULL | 35   | Using where |
++------+-------------+-------+-------+---------------+-----------+---------+------+------+-------------+
+--------------
+EXPLAIN SELECT c.chunk_id, VEC_DISTANCE_COSINE(c.embedding, @q) AS distance
+FROM chunks c IGNORE INDEX (embedding)
+WHERE c.word_count >= 200
+ORDER BY distance LIMIT 5
+--------------
+
++------+-------------+-------+-------+---------------+------------+---------+------+------+---------------------------------------+
+| id   | select_type | table | type  | possible_keys | key        | key_len | ref  | rows | Extra                                 |
++------+-------------+-------+-------+---------------+------------+---------+------+------+---------------------------------------+
+|    1 | SIMPLE      | c     | range | word_count    | word_count | 4       | NULL | 601  | Using index condition; Using filesort |
++------+-------------+-------+-------+---------------+------------+---------+------+------+---------------------------------------+
+--------------
+SET @text = 'implied volatility'
+--------------
+
+--------------
+WITH vec AS (
+  SELECT chunk_id, ROW_NUMBER() OVER (ORDER BY distance) AS pos
+  FROM (SELECT chunk_id, VEC_DISTANCE_COSINE(embedding, @q) AS distance
+        FROM chunks ORDER BY distance LIMIT 50) AS v
+),
+kw AS (
+  SELECT chunk_id, ROW_NUMBER() OVER (ORDER BY score DESC, chunk_id) AS pos
+  FROM (SELECT chunk_id, MATCH(chunk_text) AGAINST (@text) AS score
+        FROM chunks WHERE MATCH(chunk_text) AGAINST (@text)
+        ORDER BY score DESC, chunk_id LIMIT 50) AS k
+),
+fused AS (
+  SELECT chunk_id, SUM(1e0 / (60 + pos)) AS rrf
+  FROM (SELECT chunk_id, pos FROM vec
+        UNION ALL
+        SELECT chunk_id, pos FROM kw) AS both_lists
+  GROUP BY chunk_id
+)
+SELECT a.title, c.section, ROUND(fused.rrf, 4) AS rrf
+FROM fused
+JOIN chunks c ON c.chunk_id = fused.chunk_id
+JOIN articles a ON a.article_id = c.article_id
+ORDER BY fused.rrf DESC, fused.chunk_id
+LIMIT 5
+--------------
+
++-----------------------+----------------------------------------------+--------+
+| title                 | section                                      | rrf    |
++-----------------------+----------------------------------------------+--------+
+| Implied volatility    | Introduction                                 | 0.0323 |
+| Volatility smile      | Implied volatility and historical volatility | 0.0310 |
+| Black–Scholes model   | The volatility smile                         | 0.0306 |
+| Volatility (finance)  | Volatility terminology                       | 0.0303 |
+| Volatility smile      | Implied volatility surface                   | 0.0297 |
++-----------------------+----------------------------------------------+--------+

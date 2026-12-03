@@ -1,0 +1,120 @@
+-- Learn vector search in MariaDB, one statement at a time.
+--
+-- This file is the README tutorial ("Learn vector search in MariaDB") as one runnable script, with
+-- three more steps on filtered and hybrid search. Every search uses the same question vector, @q:
+-- the stored embedding of the introduction of the article "Implied volatility". Using a stored
+-- vector means no Python and no embedding model are needed: only the loaded database.
+--
+-- Run all of it:      make examples      (output of our run: results/examples.txt)
+-- Or open the client: docker compose exec db sh -c 'mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" --default-character-set=utf8mb4 quantrag'
+-- and paste one step at a time. Step 2 sets @q; run it before the others.
+--
+-- How to read a plan (EXPLAIN): `key = embedding` means the HNSW vector index was used.
+-- `type = ALL` with `Using filesort` means every row was compared and then sorted.
+-- ANALYZE runs the statement and adds r_rows, the number of rows actually read.
+
+
+-- Step 1. Look at a stored vector: 384 numbers per passage, shown here as text.
+SELECT chunk_id, LEFT(VEC_ToText(embedding), 60) AS first_numbers
+FROM chunks ORDER BY chunk_id LIMIT 1;
+
+
+-- Step 2. Find the nearest passages.
+-- The nearest chunks are taken first, in a derived table, then joined for their titles.
+SET @q = (SELECT c.embedding FROM chunks c
+          JOIN articles a ON a.article_id = c.article_id
+          WHERE a.title = 'Implied volatility' AND c.chunk_index = 0);
+
+SELECT a.title, n.section, ROUND(n.distance, 3) AS distance
+FROM (SELECT article_id, section, VEC_DISTANCE_COSINE(embedding, @q) AS distance
+      FROM chunks ORDER BY distance LIMIT 5) AS n
+JOIN articles a ON a.article_id = n.article_id
+ORDER BY n.distance;
+
+
+-- Step 3. Check that the index is used: `key` should be `embedding`.
+EXPLAIN SELECT chunk_id, VEC_DISTANCE_COSINE(embedding, @q) AS distance
+FROM chunks ORDER BY distance LIMIT 5;
+
+
+-- Step 4. A join keeps the index ...
+EXPLAIN SELECT a.title, VEC_DISTANCE_COSINE(c.embedding, @q) AS distance
+FROM chunks c JOIN articles a ON a.article_id = c.article_id
+ORDER BY distance LIMIT 5;
+
+-- ... but rounding the value the query sorts by does not: type ALL, Using filesort.
+EXPLAIN SELECT a.title, ROUND(VEC_DISTANCE_COSINE(c.embedding, @q), 3) AS distance
+FROM chunks c JOIN articles a ON a.article_id = c.article_id
+ORDER BY distance LIMIT 5;
+
+
+-- Step 5. Combine meaning with an ordinary filter: only articles in the `risk` theme.
+-- Round in the select list, sort by the bare distance function.
+SELECT a.title, c.section, ROUND(VEC_DISTANCE_COSINE(c.embedding, @q), 3) AS dist
+FROM chunks c JOIN articles a ON a.article_id = c.article_id
+WHERE a.category = 'risk'
+ORDER BY VEC_DISTANCE_COSINE(c.embedding, @q) LIMIT 5;
+
+-- ANALYZE runs it and shows what was read: c is read through the vector index (key = embedding)
+-- in distance order, and r_rows says how many index entries were read before 5 rows passed.
+ANALYZE SELECT a.title, c.section, ROUND(VEC_DISTANCE_COSINE(c.embedding, @q), 3) AS dist
+FROM chunks c JOIN articles a ON a.article_id = c.article_id
+WHERE a.category = 'risk'
+ORDER BY VEC_DISTANCE_COSINE(c.embedding, @q) LIMIT 5;
+
+
+-- Step 6. The workaround a vector store without filters needs, and why it fails here:
+-- take the 20 nearest passages, then filter. Most of them are about volatility, not risk,
+-- so fewer than 5 survive (compare with the 5 rows of step 5).
+SELECT COUNT(*) AS rows_left_of_5
+FROM (SELECT a.title, n.distance
+      FROM (SELECT article_id, VEC_DISTANCE_COSINE(embedding, @q) AS distance
+            FROM chunks ORDER BY distance LIMIT 20) AS n
+      JOIN articles a ON a.article_id = n.article_id
+      WHERE a.category = 'risk'
+      ORDER BY n.distance LIMIT 5) AS oversampled;
+
+
+-- Step 7. A length filter, two ways. Let the optimizer choose: it reads the vector index ...
+EXPLAIN SELECT c.chunk_id, VEC_DISTANCE_COSINE(c.embedding, @q) AS distance
+FROM chunks c
+WHERE c.word_count >= 200
+ORDER BY distance LIMIT 5;
+
+-- ... or switch the vector index off: the B-tree index on word_count then finds the 12% of
+-- passages that are long enough, and only those are compared (type range, key word_count).
+EXPLAIN SELECT c.chunk_id, VEC_DISTANCE_COSINE(c.embedding, @q) AS distance
+FROM chunks c IGNORE INDEX (embedding)
+WHERE c.word_count >= 200
+ORDER BY distance LIMIT 5;
+
+
+-- Step 8. Hybrid search in one statement: the 50 nearest passages by meaning and the 50 best by
+-- keywords (FULLTEXT), merged by reciprocal rank fusion. A passage scores 1 / (60 + rank) in each
+-- list it appears in; 1e0 forces floating-point division.
+SET @text = 'implied volatility';
+
+WITH vec AS (
+  SELECT chunk_id, ROW_NUMBER() OVER (ORDER BY distance) AS pos
+  FROM (SELECT chunk_id, VEC_DISTANCE_COSINE(embedding, @q) AS distance
+        FROM chunks ORDER BY distance LIMIT 50) AS v
+),
+kw AS (
+  SELECT chunk_id, ROW_NUMBER() OVER (ORDER BY score DESC, chunk_id) AS pos
+  FROM (SELECT chunk_id, MATCH(chunk_text) AGAINST (@text) AS score
+        FROM chunks WHERE MATCH(chunk_text) AGAINST (@text)
+        ORDER BY score DESC, chunk_id LIMIT 50) AS k
+),
+fused AS (
+  SELECT chunk_id, SUM(1e0 / (60 + pos)) AS rrf
+  FROM (SELECT chunk_id, pos FROM vec
+        UNION ALL
+        SELECT chunk_id, pos FROM kw) AS both_lists
+  GROUP BY chunk_id
+)
+SELECT a.title, c.section, ROUND(fused.rrf, 4) AS rrf
+FROM fused
+JOIN chunks c ON c.chunk_id = fused.chunk_id
+JOIN articles a ON a.article_id = c.article_id
+ORDER BY fused.rrf DESC, fused.chunk_id
+LIMIT 5;
