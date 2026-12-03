@@ -401,7 +401,7 @@ evaluation ground truth.
 `word_count` sits on `chunks` rather than being computed in queries so that a length filter is an
 ordinary indexed column. The B-tree index on it pays off when the filter is selective: for
 `word_count >= 200` (12% of passages) the exact scan reads only those rows through it and took
-1.4 ms, faster than the vector index path (3.0 ms in the same run) and exact by construction
+1.4 ms in both runs, faster than the vector index path (2.9–3.0 ms) and exact by construction
 ([results/filters_plans.csv](results/filters_plans.csv)). The vector index itself is declared in the
 table, `VECTOR INDEX (embedding) M=6 DISTANCE=COSINE`, so it is maintained by the same transactions
 that insert and delete chunks.
@@ -420,7 +420,7 @@ the results file it comes from.
 | Distance | Cosine (`DISTANCE=COSINE`) | The model is trained with cosine similarity and its vectors are normalised; the index must be built for the same function the queries use | None found |
 | `M` | 6 (MariaDB's default) in our schema; **16 recommended** for a new deployment | We started from the default to measure rather than copy a value tuned on another corpus. The `M` sweep below then showed `M=16` reaching recall@10 0.99 at the default `ef_search` | `M=16` makes inserts 2.6 times slower. We kept 6 because changing it now would rebuild the index every other result here was measured on |
 | `mhnsw_ef_search` | 20 (the default) for all measurements | With `M=6`, 40 raises recall and narrows the spread between builds for well under 1 ms (first table below); with `M=16`, 20 is already enough | We kept 20 so all experiments share one setting |
-| Filtered search | Filter in the same statement (`--strategy auto`) | Measured best of three strategies (section 2 of What we found) | About 2 ms slower than oversampling in the same run (1.7 to 2.6 ms), which loses neighbours |
+| Filtered search | Filter in the same statement (`--strategy auto`) | Measured best of three strategies (section 2 of What we found) | About 2 ms slower than taking the 100 nearest and then filtering (1.6 to 2.6 ms over both runs), which loses neighbours |
 
 `mhnsw_ef_search` sweep ([quantrag/sweep.py](quantrag/sweep.py), `make sweep`, 5 runs on the
 build made at ingest; range over the runs) and the build spread at the same settings ([quantrag/builds.py](quantrag/builds.py)):
@@ -513,24 +513,25 @@ on Wikipedia, an `EXISTS` subquery on a third table, `article_links`
 spread of selectivity.
 
 60 questions × 13 filters, 2 runs (recall identical in both), on mains power, on a server
-restarted shortly before the run; times are medians of the timed pass of run 1, in milliseconds.
+restarted shortly before the run; times are medians of each run's timed pass, in milliseconds, as
+the range over the two runs (one value when both runs agree to 0.1 ms).
 "Short" is the share of queries that returned fewer than 5 rows.
 
 | Filter | Admits | exact, ms | index: recall@5 / ms | oversample N=20: recall / short | N=100: recall / short / ms |
 |---|---|---|---|---|---|
-| linked from *Market microstructure* | 2.7% | 2.7 | 1.000 / 3.4 | 0.12 / 93% | 0.48 / 73% / 1.1 |
-| linked from *Implied volatility* | 7.3% | 2.8 | 1.000 / 3.1 | 0.21 / 85% | 0.63 / 53% / 1.2 |
+| linked from *Market microstructure* | 2.7% | 2.7–2.8 | 1.000 / 3.3–3.4 | 0.12 / 93% | 0.48 / 73% / 1.0–1.1 |
+| linked from *Implied volatility* | 7.3% | 2.8–2.9 | 1.000 / 3.1 | 0.21 / 85% | 0.63 / 53% / 1.1–1.2 |
 | `category = portfolio` | 8.3% | 4.8 | 1.000 / 3.1 | 0.26 / 83% | 0.65 / 47% / 1.2 |
-| `category = risk` | 8.4% | 4.9 | 1.000 / 3.2 | 0.25 / 83% | 0.55 / 62% / 1.2 |
-| `category = microstructure` | 9.9% | 4.9 | 1.000 / 3.0 | 0.33 / 85% | 0.71 / 43% / 1.1 |
-| `word_count >= 200` | 11.8% | 1.4 | 1.000 / 3.0 | 0.51 / 88% | 0.99 / 0% / 1.1 |
-| linked from *Value at risk* | 16.5% | 3.1 | 1.000 / 3.0 | 0.47 / 65% | 0.88 / 15% / 1.2 |
-| `category = derivatives` | 17.8% | 4.7 | 1.000 / 2.9 | 0.47 / 65% | 0.91 / 8% / 1.2 |
-| `category = stochastic` | 19.9% | 5.2 | 1.000 / 3.7 | 0.15 / 88% | 0.28 / 80% / 1.1 |
-| `category = macro` | 35.8% | 4.7 | 1.000 / 3.0 | 0.33 / 72% | 0.77 / 32% / 1.1 |
-| `word_count >= 150` | 50.7% | 4.7 | 1.000 / 2.9 | 0.98 / 0% | 1.00 / 0% / 1.1 |
-| `word_count >= 80` | 77.5% | 6.8 | 1.000 / 3.0 | 0.99 / 0% | 1.00 / 0% / 1.2 |
-| `word_count >= 40` | 92.6% | 8.2 | 1.000 / 3.0 | 0.99 / 0% | 1.00 / 0% / 1.1 |
+| `category = risk` | 8.4% | 4.8–4.9 | 1.000 / 3.1–3.2 | 0.25 / 83% | 0.55 / 62% / 1.1–1.2 |
+| `category = microstructure` | 9.9% | 4.8–4.9 | 1.000 / 3.0–3.1 | 0.33 / 85% | 0.71 / 43% / 1.1–1.2 |
+| `word_count >= 200` | 11.8% | 1.4 | 1.000 / 2.9–3.0 | 0.51 / 88% | 0.99 / 0% / 1.1 |
+| linked from *Value at risk* | 16.5% | 3.1–3.2 | 1.000 / 3.0–3.1 | 0.47 / 65% | 0.88 / 15% / 1.1–1.2 |
+| `category = derivatives` | 17.8% | 4.7 | 1.000 / 2.9–3.0 | 0.47 / 65% | 0.91 / 8% / 1.2 |
+| `category = stochastic` | 19.9% | 5.2–5.3 | 1.000 / 3.7 | 0.15 / 88% | 0.28 / 80% / 1.1 |
+| `category = macro` | 35.8% | 4.7–4.8 | 1.000 / 3.0 | 0.33 / 72% | 0.77 / 32% / 1.1 |
+| `word_count >= 150` | 50.7% | 4.5–4.7 | 1.000 / 2.9 | 0.98 / 0% | 1.00 / 0% / 1.1 |
+| `word_count >= 80` | 77.5% | 6.6–6.8 | 1.000 / 2.9–3.0 | 0.99 / 0% | 1.00 / 0% / 1.2 |
+| `word_count >= 40` | 92.6% | 8.0–8.2 | 1.000 / 2.8–3.0 | 0.99 / 0% | 1.00 / 0% / 1.1–1.2 |
 
 Raw data: [results/filters.csv](results/filters.csv); plans: [results/filters_plans.csv](results/filters_plans.csv).
 
@@ -556,8 +557,8 @@ What this shows:
   `ef_search`, the index already returned N rows.
 - **For a selective length filter, a B-tree beats the vector index.** The exact scan of
   `word_count >= 200` uses the `word_count` index (601 rows estimated, `Using index condition`) and
-  took 1.4 ms against 3.0 ms for the vector index path. For a filter that admits most rows, the
-  exact scan is the slowest option (8.2 ms at 93%).
+  took 1.4 ms against 2.9–3.0 ms for the vector index path. For a filter that admits most rows,
+  the exact scan is the slowest option (8.0–8.2 ms at 93%).
 
 So the CLI default (`--strategy auto`) is **index**. Limits: one index build, one corpus of 5,103
 passages, 13 filters of three kinds; recall is against the exact top 5 of the same filter. The
