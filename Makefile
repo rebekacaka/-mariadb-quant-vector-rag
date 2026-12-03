@@ -1,4 +1,4 @@
-.PHONY: setup db schema ingest links questions search eval atlas sweep filters builds m-sweep diversity join-path traps restart-effect native-cost examples charts reproduce test test-db clean
+.PHONY: setup db schema ingest links questions search eval atlas sweep filters builds m-sweep diversity join-path traps restart-effect native-cost examples charts check-numbers reproduce test test-db clean
 
 VENV = .venv
 PY = $(VENV)/bin/python
@@ -118,6 +118,10 @@ clean:
 charts: $(VENV)
 	$(PY) -m pip install -q -r requirements-dev.txt
 	$(PY) -m scripts.make_charts
+
+# README numbers that no results value matches directly: a checklist for the proofread
+check-numbers: $(VENV)
+	$(PY) -m scripts.check_numbers
 
 # Unit tests: no database, no model download
 test: $(VENV)
