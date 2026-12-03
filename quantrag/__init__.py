@@ -9,6 +9,7 @@ The package is a small pipeline. In the order the data flows through it:
     db.py              connect to MariaDB using the settings in .env
     app_user.py        create the database user the code connects as (project rights only)
     ingest.py          store articles, passages and vectors, one transaction per article
+    vector_file.py     the committed snapshot of passage vectors (load without the model)
     load_questions.py  store the 60 ground-truth questions
     search.py          ask a question, get the closest passages (the user-facing command)
     evaluate.py        recall and latency of the vector index against an exact scan

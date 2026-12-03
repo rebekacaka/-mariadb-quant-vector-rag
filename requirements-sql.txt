@@ -1,0 +1,2 @@
+# `make setup-sql`: load the corpus from the committed vector snapshot, without PyTorch or the model
+PyMySQL==1.2.3

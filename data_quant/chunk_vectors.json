@@ -1,0 +1,7 @@
+{
+  "model": "BAAI/bge-small-en-v1.5",
+  "dimensions": 384,
+  "count": 5103,
+  "format": "float32 little-endian, gzip",
+  "texts_sha256": "0469ca8c0a7127a981a88130166f30bf8cc71806495b46f815feb3ee30d190e5"
+}

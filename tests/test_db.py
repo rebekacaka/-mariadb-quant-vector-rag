@@ -3,7 +3,7 @@
 Unit tests check the Python around the database; these check what only the database can show:
 that the statements in ``quantrag.queries`` use the HNSW vector index (or, for the known trap, do
 not), that the foreign keys protect the ground truth, that a rollback leaves nothing behind, and
-that MariaDB enforces the vector dimension. Two more check that the application user the project
+that MariaDB enforces the vector dimension and stores a vector bound as raw bytes unchanged. Two more check that the application user the project
 connects as (``quantrag.app_user``) cannot change a server setting or read the server's user table.
 
 Plans are chosen by cost, and some depend on the size of the tables: on these 30 rows a join of
@@ -39,6 +39,7 @@ from pymysql.connections import Connection
 from pymysql.cursors import Cursor
 
 from quantrag.db import connect
+from quantrag.ingest import INSERT_CHUNKS_BINARY_SQL
 from quantrag.metrics import one_per_article
 from quantrag.queries import (DIVERSE_SQL, TITLE_EXISTS_SQL, FILTERED_EXACT_SQL, FILTERED_INDEX_SQL,
                               FILTERED_OVERSAMPLE_SQL, HYBRID_SEARCH_SQL, VECTOR_SQL,
@@ -276,6 +277,17 @@ def test_deleting_a_rival_keeps_the_question(cursor: Cursor) -> None:
     cursor.execute(DELETE_ARTICLE_SQL, (1,))
     cursor.execute(RIVAL_OF_SQL, ("Why is the curve inverted?",))
     assert cursor.fetchone() == (None,)       # ON DELETE SET NULL
+
+
+def test_a_snapshot_vector_bound_as_bytes_is_stored_unchanged(cursor: Cursor) -> None:
+    # `make setup-sql` binds the committed vectors as MariaDB's binary VECTOR value, no conversion
+    cursor.execute("SELECT embedding, VEC_ToText(embedding) FROM chunks ORDER BY chunk_id LIMIT 1")
+    row = cursor.fetchone()
+    assert row is not None
+    stored, as_text = row
+    cursor.execute(INSERT_CHUNKS_BINARY_SQL, (1, "Copy", 1, "A copy of the first passage", 99, stored))
+    cursor.execute("SELECT embedding, VEC_ToText(embedding) FROM chunks WHERE chunk_index = 99")
+    assert cursor.fetchone() == (stored, as_text)
 
 
 def test_a_vector_of_the_wrong_dimension_is_refused(cursor: Cursor) -> None:

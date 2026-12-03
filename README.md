@@ -101,6 +101,15 @@ and the embedding model. Running it again skips articles that are already loaded
 own root password, copy `.env.example` to `.env` and edit it before the first run; the
 application user's password is generated into `.env`.
 
+**Only the SQL tutorial?** `make setup-sql` loads the same data without PyTorch and without the
+embedding model, which are most of the first run's download and time: it installs only PyMySQL
+(into `.venv-sql`) and takes the passage vectors from the committed snapshot
+[data_quant/chunk_vectors.f32.gz](data_quant/chunk_vectors.f32.gz), the exact vectors our results
+were measured on, bound as MariaDB's binary `VECTOR` values. Before inserting anything,
+`quantrag.ingest --vectors` cuts the articles into passages and refuses the snapshot unless its
+manifest ([data_quant/chunk_vectors.json](data_quant/chunk_vectors.json)) matches their count and a
+SHA-256 digest of their text. `make search` embeds your question, so it still needs `make setup`.
+
 The code connects as that application user, `quantrag` ([quantrag/app_user.py](quantrag/app_user.py),
 `make user`), which can read and write the `quantrag` and `quantrag_test` databases and create the
 experiments' scratch tables there, but holds no server-wide privilege. Only the schema load and
@@ -123,6 +132,7 @@ Each experiment also has its own target:
 
 | Target | Writes | Measures |
 |---|---|---|
+| `make setup-sql` | all tables | loads the corpus from the vector snapshot, without PyTorch or the model |
 | `make user` | application user `quantrag` | creates it, or resets its password and rights |
 | `make questions` | `questions` table | loads `data_quant/questions.csv` |
 | `make eval NAME=run5` | `results/run5.csv` | recall@10 against an exact scan, hit@1, hit@5, latency |
@@ -165,7 +175,7 @@ MariaDB 11.8 service container, where an unreachable server fails the job instea
 
 ## Learn vector search in MariaDB
 
-Run these after [Setup](#setup). They need only the database, no Python. All the steps are in
+Run these after [Setup](#setup); `make setup-sql` is enough. They need only the database, no Python. All the steps are in
 [sql/examples.sql](sql/examples.sql): `make examples` runs them and saves the output to
 [results/examples.txt](results/examples.txt), which is where every table below comes from. To try
 them one at a time, open the SQL client:
@@ -376,6 +386,8 @@ Full definition: [sql/01_schema.sql](sql/01_schema.sql), plus an index on `chunk
 [sql/02_word_count_index.sql](sql/02_word_count_index.sql). `article_links` holds 5,847 links
 between corpus articles, loaded by [quantrag/links.py](quantrag/links.py) from the committed
 snapshot [data_quant/links.jsonl](data_quant/links.jsonl). `questions` is loaded from [data_quant/questions.csv](data_quant/questions.csv).
+The passage vectors are also committed, as written by
+[scripts/export_vectors.py](scripts/export_vectors.py) from our database, for `make setup-sql`.
 
 Splitting articles and chunks into two tables avoids repeating article metadata (title, category,
 URL) across 5,103 chunk rows and keeps article-level deduplication (UNIQUE on title) clean. chunks

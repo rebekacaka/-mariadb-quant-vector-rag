@@ -1,7 +1,11 @@
-.PHONY: setup db user schema ingest links questions search eval atlas sweep filters builds m-sweep diversity join-path traps restart-effect native-cost examples charts check-numbers reproduce test test-db clean
+.PHONY: setup setup-sql db user schema ingest links questions search eval atlas sweep filters builds m-sweep diversity join-path traps restart-effect native-cost examples charts check-numbers reproduce test test-db clean
 
 VENV = .venv
 PY = $(VENV)/bin/python
+# A second, small environment (PyMySQL only) for `make setup-sql`; kept apart so that
+# `make setup` later still installs the full requirements into .venv.
+SQL_VENV = .venv-sql
+SQL_PY = $(SQL_VENV)/bin/python
 SQL = docker compose exec -T db sh -c 'mariadb -uroot -p"$$MARIADB_ROOT_PASSWORD" "$$MARIADB_DATABASE"'
 
 # Run name for experiments: `make eval NAME=run5` writes results/run5.csv,
@@ -11,6 +15,19 @@ NAME ?=
 REPRO ?= repro
 
 setup: $(VENV) user ingest links questions
+
+# Load everything without PyTorch or the model: the passage vectors come from the committed
+# snapshot data_quant/chunk_vectors.f32.gz. Enough for the SQL tutorial; `make search` needs `make setup`.
+setup-sql: $(SQL_VENV) db schema
+	$(SQL_PY) -m quantrag.app_user
+	$(SQL_PY) -m quantrag.ingest --vectors
+	$(SQL_PY) -m quantrag.links
+	$(SQL_PY) -m quantrag.load_questions
+
+$(SQL_VENV): requirements-sql.txt
+	python3 -m venv $(SQL_VENV)
+	$(SQL_PY) -m pip install -r requirements-sql.txt
+	touch $(SQL_VENV)
 
 $(VENV): requirements.txt
 	python3 -m venv $(VENV)
