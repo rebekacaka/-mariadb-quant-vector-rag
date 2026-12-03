@@ -1,4 +1,4 @@
-.PHONY: setup db schema ingest questions search eval atlas sweep filters builds join-path examples reproduce test clean
+.PHONY: setup db schema ingest questions search eval atlas sweep filters builds join-path native-cost examples reproduce test clean
 
 VENV = .venv
 PY = $(VENV)/bin/python
@@ -65,6 +65,11 @@ builds: db $(VENV)
 join-path: db $(VENV)
 	$(PY) -m quantrag.join_path $(NAME)
 
+# What the vector index costs, E-12: insert time with/without it, build after load, storage,
+# embedding vs search time, 2 runs: results/native_cost[_$(NAME)].csv (scratch tables, dropped)
+native-cost: db $(VENV)
+	$(PY) -m quantrag.native_cost $(NAME)
+
 # The README tutorial as one script (no Python needed); output kept in results/examples.txt
 examples: db
 	docker compose exec -T db sh -c 'mariadb -uroot -p"$$MARIADB_ROOT_PASSWORD" --default-character-set=utf8mb4 --table --verbose "$$MARIADB_DATABASE"' < sql/examples.sql > results/examples.txt
@@ -77,6 +82,7 @@ reproduce: questions
 	$(PY) -m quantrag.sweep $(REPRO)
 	$(PY) -m quantrag.filters $(REPRO)
 	$(PY) -m quantrag.join_path $(REPRO)
+	$(PY) -m quantrag.native_cost $(REPRO)
 
 clean:
 	docker compose down -v
