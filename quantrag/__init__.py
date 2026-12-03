@@ -7,6 +7,7 @@ The package is a small pipeline. In the order the data flows through it:
     chunking.py        clean the text and cut it into passages of at most 200 words
     embedding.py       turn text into 384-number vectors with BAAI/bge-small-en-v1.5
     db.py              connect to MariaDB using the settings in .env
+    app_user.py        create the database user the code connects as (project rights only)
     ingest.py          store articles, passages and vectors, one transaction per article
     load_questions.py  store the 60 ground-truth questions
     search.py          ask a question, get the closest passages (the user-facing command)
