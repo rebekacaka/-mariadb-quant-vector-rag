@@ -10,5 +10,35 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -r requirements-dev.txt
-      - run: python -m pytest tests -v
+      # the full requirements, as `make test` uses them locally (some tests import the
+      # embedding module); the CPU-only torch wheel keeps the download small
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+      - run: python -m pytest tests -m "not db" -v
+
+  integration:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: mariadb:11.8
+        env:
+          # ci-only is a throwaway password for this job's ephemeral container, not a credential
+          MARIADB_ROOT_PASSWORD: ci-only
+          MARIADB_DATABASE: quantrag
+        ports: ["3307:3306"]
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-interval 5s --health-retries 20
+    env:
+      MARIADB_ROOT_PASSWORD: ci-only
+      MARIADB_DATABASE: quantrag
+      MARIADB_PORT: "3307"
+      # fail instead of skip when the server is unreachable, so a broken service is not green
+      QUANTRAG_REQUIRE_DB: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # the integration tests need no model: the fixture carries stored vectors
+      - run: pip install pytest==9.2.0 PyMySQL==1.2.3
+      - run: python -m pytest tests/test_db.py -m db -v
