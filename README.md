@@ -290,8 +290,8 @@ there is no second system to keep in sync.
 ## Limitations
 
 - 60 questions, 12 per category: one question moves a category score by 0.083.
-- Question sources and article labels are not fully checked, and the question file is not yet
-  published, so the evaluation cannot yet be reproduced from a clone.
+- The article labels in [data_quant/questions.csv](data_quant/questions.csv) have not yet been
+  reviewed by a second person.
 - Some questions contain the title of the correct article, which makes them easier.
 - One corpus, one machine, one embedding model, default index settings.
 - Cosine distance only says which passages are closest, not whether they answer the question.
