@@ -10,7 +10,8 @@ database or the embedding model (``tests/test_search_args.py``). What it enforce
 - ``--strategy`` applies only when a filter is given; it says how the filter is applied
   (``quantrag.queries``): ``index`` (filter in the statement, the optimizer may use the vector
   index), ``exact`` (scan without the index), ``oversample`` (N nearest through the index, then
-  filter) or ``auto`` (oversample, falling back to exact if fewer than k rows come back).
+  filter; can return fewer than k rows) or ``auto`` (the default, chosen by experiment E-3:
+  the same as ``index``).
 
 Whether a ``--category`` exists is checked later against the database, because the list of
 categories lives there.
@@ -72,7 +73,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--min-words", type=_min_words, dest="min_words",
                         help="only passages of at least N words")
     parser.add_argument("--strategy", choices=STRATEGIES, default="auto",
-                        help="how a filter is applied (default auto)")
+                        help="how a filter is applied (default auto = index)")
     parser.add_argument("--explain", action="store_true",
                         help="print the query plan and whether the vector index is used")
     return parser

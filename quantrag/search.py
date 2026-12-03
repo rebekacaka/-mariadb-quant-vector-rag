@@ -12,9 +12,10 @@ How a search runs:
      vector index, then joined to ``articles`` for the titles;
    - ``--category`` and ``--min-words`` restrict the search with ordinary SQL predicates in the
      same statement. ``--strategy`` says how: ``index`` (the optimizer reads the vector index in
-     distance order and drops rows the filter rejects), ``exact`` (scan every admitted row, index
-     off), ``oversample`` (k x 20 nearest through the index, then filter) or ``auto``
-     (oversample, and fall back to exact if fewer than k rows survive the filter);
+     distance order and drops rows the filter rejects, until k rows pass), ``exact`` (scan every
+     admitted row, index off) or ``oversample`` (k x 20 nearest through the index, then filter;
+     shown for comparison, it can return fewer than k rows). ``auto`` (default) is ``index``:
+     in experiment E-3 it kept recall@5 at 1.0 for every filter, at about 3 ms;
    - ``--mode hybrid``: vector and ``FULLTEXT`` keyword rankings fused by reciprocal rank fusion.
 
 ``--explain`` prints the query plan of the statement that actually ran and says whether MariaDB
@@ -67,14 +68,16 @@ def categories(cursor: Cursor) -> List[str]:
 
 
 def choose_statement(args: SearchArgs, vector: bytes) -> Tuple[str, Tuple[Any, ...]]:
-    """The statement and parameters for the flags; ``auto`` starts as ``oversample``."""
+    """The statement and parameters for the flags; ``auto`` means ``index``."""
     if args.mode == "hybrid":
         return HYBRID_SEARCH_SQL, hybrid_params(vector, args.question, args.k)
     if not args.filtered:
         return VECTOR_SQL, vector_params(vector, args.k)
     if args.strategy == "exact":
         return FILTERED_EXACT_SQL, filtered_params(vector, args.category, args.min_words, args.k)
-    if args.strategy == "index":
+    if args.strategy in ("auto", "index"):
+        # auto follows E-3 (results/filters.csv): MariaDB's own index-then-filter plan kept recall
+        # at 1.0 for every filter, while oversampling lost up to 85% of the true top 5
         return FILTERED_INDEX_SQL, filtered_params(vector, args.category, args.min_words, args.k)
     candidates = args.k * DEFAULT_OVERSAMPLE
     return FILTERED_OVERSAMPLE_SQL, oversample_params(vector, candidates, args.category,
@@ -86,15 +89,12 @@ def run_search(cursor: Cursor, args: SearchArgs, vector: bytes) -> Tuple[Rows, s
     sql, params = choose_statement(args, vector)
     cursor.execute(sql, params)
     rows = cursor.fetchall()
-    # we chose to fall back to the exact scan over returning a short list, because a user who asks
-    # for k passages should get k, at the cost of a second, slower query for selective filters
-    if args.filtered and args.strategy == "auto" and len(rows) < args.k:
-        print(f"note: filter is selective, only {len(rows)} of {args.k} passages among the "
-              f"{args.k * DEFAULT_OVERSAMPLE} nearest; fell back to an exact scan", file=sys.stderr)
-        sql = FILTERED_EXACT_SQL
-        params = filtered_params(vector, args.category, args.min_words, args.k)
-        cursor.execute(sql, params)
-        rows = cursor.fetchall()
+    if args.filtered and args.strategy == "oversample" and len(rows) < args.k:
+        # we chose a warning over a silent fallback, because --strategy oversample exists to show
+        # this failure mode; the default strategy does not have it
+        print(f"note: only {len(rows)} of {args.k} passages passed the filter among the "
+              f"{args.k * DEFAULT_OVERSAMPLE} nearest; --strategy index returns all {args.k}",
+              file=sys.stderr)
     return rows, sql, params
 
 
