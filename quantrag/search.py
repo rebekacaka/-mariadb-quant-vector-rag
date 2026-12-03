@@ -125,6 +125,11 @@ def main() -> None:
     args = parse_args(sys.argv[1:])
     try:
         conn = connect()
+    except KeyError as exc:
+        # a setting missing from .env (and from the shell): name it instead of a traceback
+        print(f"{exc.args[0]} is not set. Run `make db` (it creates .env from .env.example and adds "
+              f"the application user's password), or set it in the shell.", file=sys.stderr)
+        sys.exit(1)
     except (pymysql.err.OperationalError, FileNotFoundError) as exc:
         print(f"cannot reach MariaDB ({exc}). Start it with `make db` (and `make setup` the "
               f"first time).", file=sys.stderr)
