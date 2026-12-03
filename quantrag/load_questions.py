@@ -9,6 +9,9 @@ written.
 
 The old questions are removed with DELETE, not TRUNCATE, in the same transaction as the inserts:
 TRUNCATE commits on its own, so a failed insert after it would leave the table empty.
+
+Rows that the label review (T-2) marked ``review=removed`` are skipped (``quantrag.labels``) and
+counted in the output, so the evaluation set is exactly the reviewed questions that were kept.
 DELETE does not reset AUTO_INCREMENT, so ``question_id`` values change after a reload: compare
 runs by question text, not by id.
 
@@ -20,6 +23,7 @@ Usage: .venv/bin/python -m quantrag.load_questions
 import csv
 
 from quantrag.db import connect
+from quantrag.labels import is_removed
 
 QUESTIONS_FILE = "data_quant/questions.csv"
 
@@ -36,10 +40,14 @@ def main() -> None:
         ids[title] = article_id
 
     rows = []
-    line_num = 2  # start at 2 because line 1 in the csv is the header
+    skipped = 0
     with open(QUESTIONS_FILE, encoding="utf-8") as f:
         reader = csv.DictReader(f)
-        for row in reader:
+        # start at 2 because line 1 in the csv is the header; counted for every row, kept or not
+        for line_num, row in enumerate(reader, start=2):
+            if is_removed(row):
+                skipped = skipped + 1
+                continue
             question = row["question"].strip()
             category = row["category"].strip()
             correct = row["correct_title"].strip()
@@ -60,7 +68,6 @@ def main() -> None:
             wording = (row.get("wording") or "").strip() or None
 
             rows.append((question, category, correct_id, rival_id, source_url, wording))
-            line_num = line_num + 1
 
     # use DELETE instead of TRUNCATE so it stays inside the transaction and rolls back if insert fails
     cursor.execute("DELETE FROM questions")
@@ -73,7 +80,7 @@ def main() -> None:
     conn.commit()
     cursor.close()
     conn.close()
-    print("questions loaded:", len(rows))
+    print("questions loaded:", len(rows), "| skipped (review=removed):", skipped)
 
 
 if __name__ == "__main__":
