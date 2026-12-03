@@ -122,6 +122,7 @@ Each experiment also has its own target:
 | `make builds` | `results/builds.csv` | recall and hit rates over 20 fresh index builds in a scratch table (your `chunks` table is not changed) |
 | `make m-sweep` | `results/m_sweep.csv` | recall, time, insert cost and size for HNSW `M` 6, 16, 32, 10 scratch builds each |
 | `make diversity` | `results/diversity.csv` | plain top 5 vs one passage per article: hit@5, verdicts, fixed/broke, 2 runs |
+| `make charts` | `img/*.png` | redraws the four charts below from the committed `results/*.csv` |
 | `make native-cost` | `results/native_cost.csv` | insert time with and without the vector index, index size, embedding vs search time, 2 runs |
 
 Without `NAME`, the experiment targets write the files without a suffix. A run name may
@@ -356,6 +357,8 @@ build made at ingest; range over the runs) and the build spread at the same sett
 Raw data: [results/sweep.csv](results/sweep.csv), [results/builds.csv](results/builds.csv). The
 lower values at ef 10 and 20 come from the first run in the session; later runs gave the upper ones.
 
+![Recall@10 rises from 0.86 at ef 10 to 0.99 at ef 160 while the median query time stays between 0.3 and 1.4 ms](img/ef_sweep.png)
+
 `M` sweep (E-5, [quantrag/m_sweep.py](quantrag/m_sweep.py), `make m-sweep`): each `M` was built 5
 times in each of 2 runs (10 builds), in a scratch copy of `chunks` filled with
 `INSERT ... SELECT`, so the effect of `M` is not mixed up with the luck of one build. Mean recall@10
@@ -366,6 +369,8 @@ over the 10 builds, lowest build in brackets, and the mean of the per-build medi
 | 6 | 0.86 s | 0.879 (0.827) | 0.937 (0.905) | 0.969 (0.935) | 0.988 (0.985) | 0.27 |
 | 16 | 2.26 s | 0.978 (0.958) | 0.991 (0.983) | 0.998 (0.997) | 0.999 (0.997) | 0.29 |
 | 32 | 5.86 s | 0.994 (0.990) | 0.996 (0.993) | 1.000 (0.998) | 1.000 (1.000) | 0.34 |
+
+![Recall@10 by M: M=16 and M=32 stay above 0.95 from ef 10, while M=6 starts at 0.88 and needs ef 80 to reach 0.99](img/m_sweep.png)
 
 Raw data: [results/m_sweep.csv](results/m_sweep.csv). `M=6` shows a ceiling here: it needs
 `ef_search` 80 to reach what `M=16` reaches at 10, and even then its worst build is lower. `M=16`
@@ -407,6 +412,8 @@ lists did move: 17 of 120 rows changed a position, 4 of those inside the top 5, 
 change a verdict. Raw verdicts: [results/atlas.csv](results/atlas.csv) and
 [results/atlas_run2.csv](results/atlas_run2.csv) (`make atlas NAME=run2`).
 
+![Found, confused and missed questions per category, vector and hybrid; hybrid finds all 12 polysemy questions and one fewer acronym question](img/atlas.png)
+
 ### 2. Filtered search in one statement
 
 Experiment E-3 ([quantrag/filters.py](quantrag/filters.py), `make filters`). A filtered search asks
@@ -437,6 +444,8 @@ the timed pass, in milliseconds. "Short" is the share of queries that returned f
 | `word_count >= 40` | 92.6% | 7.4 | 1.000 / 2.8 | 0.99 / 0% | 1.00 / 0% / 1.1 |
 
 Raw data: [results/filters.csv](results/filters.csv); plans: [results/filters_plans.csv](results/filters_plans.csv).
+
+![Recall@5 per filter: the filter in the statement stays at 1.0 for every filter; taking the 100 or 20 nearest and then filtering drops as low as 0.28 and 0.15 for category filters](img/filters.png)
 
 What this shows:
 
