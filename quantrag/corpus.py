@@ -1,10 +1,28 @@
+"""Read the corpus title list, ``data_quant/corpus_titles.txt``: the file that decides which
+Wikipedia articles are in the project.
+
+The file groups titles under theme headers, and the number is how many titles follow::
+
+    # risk (27)
+    Value at risk
+    Expected shortfall
+    ...
+
+- ``load_titles(path)`` returns the titles in file order, skipping blank lines and ``#`` lines.
+  ``scripts/build_corpus.py`` uses it to know which articles to download.
+- ``load_categories(path)`` returns ``{title: theme}``, for example ``{"Value at risk": "risk"}``.
+  ``quantrag.ingest`` uses it to fill ``articles.category``, the column a category filter
+  searches on.
+
+This module only reads a local file, so it is kept apart from ``quantrag.fetch``, which is the
+only module that uses the network.
+
+Usage (as a library):
+    from quantrag.corpus import load_categories
+    themes = load_categories("data_quant/corpus_titles.txt")
+"""
+
 from typing import Dict, List
-
-#this function reads a text file and returns a Python list of the article titles in 
-
-#this is the bridge between data_quant/corpus_titles.txt anf the code. Then the python code corpus knows which article to download. 
-#since it does local file handling and not network access it is not part of fetch.py
-
 
 
 def load_titles(path: str) -> List[str]:

@@ -1,3 +1,35 @@
+"""Build the confusion atlas: for each question, does search find the correct article, confuse
+it with its rival, or miss it, and does adding keyword search change that?
+
+Reads the questions from the ``questions`` table (load them first with
+``python -m quantrag.load_questions``). Each question is embedded once with the BGE query prefix
+and converted once to MariaDB's binary VECTOR format. Then two rankings of 50 chunks are taken:
+
+- vector: plain nearest-neighbour search through the HNSW vector index (``INDEXED_SQL``);
+- hybrid: the vector ranking and a FULLTEXT keyword ranking merged inside one SQL statement by
+  reciprocal rank fusion (``HYBRID_SQL``; a chunk's score is the sum of 1 / (60 + rank) over the
+  lists it appears in).
+
+Each ranking becomes a list of article ids, and ``quantrag.metrics.verdict`` labels the question
+``found``, ``confused`` or ``missed`` from where the correct and rival articles sit in the top 5.
+The settings (50 candidates per list, constant 60, top 5) were fixed before the first run, so
+they were not tuned to make hybrid look good.
+
+Why it matters: recall against an exact scan (``quantrag.evaluate``) only says whether the index
+is accurate. The atlas says which kinds of finance question (definition, near_synonym, polysemy,
+acronym, direction) the search gets wrong, and whether a fix repairs more than it breaks.
+
+What to learn from the SQL: hybrid search needs no extra service in MariaDB. Two CTEs rank their
+candidates with ROW_NUMBER(), UNION ALL stacks the two lists, and GROUP BY adds up the fused
+score. ``1e0`` forces floating-point division; with integers, 1 / (60 + rank) would be 0.
+
+Writes ``results/atlas.csv`` (one row per question and method; overwritten on each run) and
+prints, per category and overall, the verdict counts for both methods and how many questions
+hybrid fixed and broke.
+
+Usage: .venv/bin/python -m quantrag.atlas
+"""
+
 import csv
 import os
 from collections import Counter

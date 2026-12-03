@@ -1,3 +1,23 @@
+"""Download article text from the Wikipedia (MediaWiki) API.
+
+- ``fetch_article_text(title)`` asks ``https://en.wikipedia.org/w/api.php`` for the plain-text
+  extract of one article (``action=query&prop=extracts&explaintext=1``) and returns it. The API
+  gives a whole-article extract for only one page per request, so the corpus is downloaded with
+  one request per title.
+- ``fetch_summary(title)`` returns the short REST summary of an article as a dict. It was our
+  first test of the API and the pipeline does not use it.
+
+Every request sends ``quantrag.config.USER_AGENT``; without it Wikipedia answers HTTP 403.
+
+This is the only module that uses the network, and only ``scripts/build_corpus.py`` calls it.
+Its output is committed as ``data_quant/pages.jsonl``, so the normal setup never downloads
+articles and the results do not change when Wikipedia is edited.
+
+Usage (as a library):
+    from quantrag.fetch import fetch_article_text
+    text = fetch_article_text("Value at risk")
+"""
+
 import json
 import urllib.request
 import urllib.parse

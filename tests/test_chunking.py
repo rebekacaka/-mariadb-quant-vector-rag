@@ -1,3 +1,13 @@
+"""Unit tests for ``quantrag.chunking``.
+
+Each test pins one behaviour of the chunker. Three of them are regression tests for problems
+found in the real corpus: formula residue, a heading that swallowed its paragraph, and a
+paragraph wrapped in heading marks that broke ingest. They need no database and no model.
+
+Usage: make test
+       .venv/bin/python -m pytest tests/test_chunking.py -v
+"""
+
 from quantrag.chunking import chunk_article, clean_formulas, make_chunks, sectioned_paragraphs
 
 

@@ -1,3 +1,22 @@
+"""Load the ground-truth questions from ``data_quant/questions.csv`` into the ``questions`` table.
+
+Each CSV row holds a question, its category (definition, near_synonym, polysemy, acronym,
+direction), the title of the article that answers it, optionally the title of a rival article it
+is easily confused with, and where the question came from (``source_url``, ``wording``). Titles
+are turned into ``article_id`` foreign keys by looking them up in ``articles``, so the corpus must
+be ingested first. An unknown title stops the load, with its CSV line number, before anything is
+written.
+
+The old questions are removed with DELETE, not TRUNCATE, in the same transaction as the inserts:
+TRUNCATE commits on its own, so a failed insert after it would leave the table empty.
+DELETE does not reset AUTO_INCREMENT, so ``question_id`` values change after a reload: compare
+runs by question text, not by id.
+
+The evaluation scripts read the questions from this table, not from the CSV.
+
+Usage: .venv/bin/python -m quantrag.load_questions
+"""
+
 import csv
 
 from quantrag.db import connect

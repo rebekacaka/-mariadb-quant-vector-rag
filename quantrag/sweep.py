@@ -1,3 +1,27 @@
+"""Measure the trade-off between recall and speed as the HNSW search width grows.
+
+``mhnsw_ef_search`` sets how many candidates MariaDB's HNSW index keeps while it walks the graph:
+a wider search finds more of the true nearest neighbours but does more work. This script sets it,
+for the current session only, to each value in ``EF_VALUES`` (10, 20, 40, 80, 160) and measures,
+over all ground-truth questions:
+
+- recall@10 against the exact top 10 (``EXACT_SQL``, computed once at the start), and
+- the median time of the indexed query (``INDEXED_SQL``).
+
+Before each timed pass there is an untimed warm-up pass at the same setting, and the whole sweep
+is repeated ``RUNS`` = 5 times, so the variation between runs is visible rather than hidden in
+an average. Question vectors are converted to MariaDB's binary format once, before any timing.
+
+Whether the server was just restarted matters: right after ``docker compose restart db``, recall
+at ef_search 10 and 20 was lower in the first run than in the later ones. Say which case a result
+comes from.
+
+Writes ``results/sweep.csv`` (columns run, ef_search, recall, median_ms; overwritten on each run)
+and prints each row as it is measured.
+
+Usage: .venv/bin/python -m quantrag.sweep
+"""
+
 import csv
 import os
 import statistics

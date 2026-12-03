@@ -1,3 +1,22 @@
+"""Open a connection to the project's MariaDB database.
+
+``load_env()`` reads ``.env`` (KEY=VALUE lines; blank lines and ``#`` comments skipped) into the
+process environment without overwriting variables that are already set, so a value exported in
+the shell wins over the file. ``.env`` must exist: ``make`` creates it from ``.env.example``.
+
+``connect()`` then opens a PyMySQL connection to the MariaDB container on 127.0.0.1 with:
+
+- ``MARIADB_PORT``: 3307 by default, so it does not clash with a MariaDB already on 3306;
+- ``MARIADB_ROOT_PASSWORD`` and ``MARIADB_DATABASE`` (``quantrag``);
+- the ``utf8mb4`` character set, so every character in the articles (Greek letters, the
+  mathematical minus sign) is stored as written.
+
+Every other module gets its connection from here, so the credentials exist in exactly one place,
+``.env``, which git never sees.
+
+Usage: .venv/bin/python -m quantrag.db   (lists the tables: a quick check that the database is up)
+"""
+
 import os
 
 import pymysql

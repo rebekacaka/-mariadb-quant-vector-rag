@@ -1,3 +1,38 @@
+"""Turn one Wikipedia article into passages ("chunks") ready to be embedded.
+
+Wikipedia's plain-text extracts are not clean prose. Formulas arrive as one symbol per line (71%
+of the non-empty lines in our corpus), each heading is glued to the paragraph under it, and some
+sections (References, See also, ...) are lists of citations rather than content. This module
+repairs that and cuts the text into pieces small enough for the embedding model.
+
+What ``chunk_article(title, text, max_words)`` does, step by step:
+
+1. ``clean_formulas``: a run of 3 or more lines of at most 3 characters becomes one
+   ``[formula]`` marker; a shorter run becomes a blank line, so paragraph breaks survive.
+2. ``sectioned_paragraphs``: split on blank lines, peel ``== Heading ==`` lines off the top of
+   each block and remember the current heading. Text over 255 characters inside heading marks is
+   kept as body text (one article wraps a whole paragraph in them).
+3. Drop the sections listed in ``SKIP_SECTIONS`` and group consecutive paragraphs that share a
+   heading. A list is used rather than a dict keyed by heading, because 14 articles reuse a
+   heading in two places and a dict would merge them.
+4. ``split_long_paragraphs``: a paragraph longer than ``max_words`` is split at sentence ends.
+5. ``make_chunks``: pack whole paragraphs into chunks of at most ``max_words`` words. Chunks never
+   cross a section boundary and do not overlap.
+
+Each chunk is a dict ``{"title", "section", "text"}``. The text starts with
+``"<Title> > <Section>"``, so even a two-line passage carries its context into the embedding.
+
+``split_paragraphs`` is not used any more: it dropped the first paragraph under every heading,
+which is the bug ``sectioned_paragraphs`` fixes.
+
+All functions are pure (text in, text out), so ``tests/test_chunking.py`` tests them without a
+database or a model.
+
+Usage (as a library):
+    from quantrag.chunking import chunk_article
+    chunks = chunk_article("Value at risk", article_text, 200)
+"""
+
 import re
 from typing import Dict, List, Tuple
 

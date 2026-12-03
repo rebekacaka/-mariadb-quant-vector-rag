@@ -1,3 +1,12 @@
+"""Unit tests for ``quantrag.metrics``: one test per rule of ``first_position`` and ``verdict``.
+
+These rules decide every found / confused / missed verdict in the atlas, so a change to them
+changes the project's headline table. They need no database and no model.
+
+Usage: make test
+       .venv/bin/python -m pytest tests/test_metrics.py -v
+"""
+
 from quantrag.metrics import first_position, verdict
 
 

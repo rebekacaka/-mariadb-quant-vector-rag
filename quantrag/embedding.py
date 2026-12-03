@@ -1,3 +1,22 @@
+"""Turn text into vectors with the embedding model ``BAAI/bge-small-en-v1.5``.
+
+An embedding is a list of numbers that a model computes from a text; texts with similar meaning
+get vectors that point in similar directions. This model gives 384 numbers per text, which is
+why the database column is ``VECTOR(384)``. It runs locally on a CPU, needs no API key, and reads
+at most 512 tokens of a text: anything longer is cut off without a warning.
+
+- ``load_model()`` loads the model, downloading it to the Hugging Face cache on first use.
+- ``embed(model, texts)`` encodes a list of texts in one batch. ``normalize_embeddings=True``
+  scales every vector to length 1, so cosine distance compares direction only.
+- ``to_vector_text(vector)`` writes a vector as ``"[0.1,-0.2,...]"``, the text format that
+  MariaDB's ``VEC_FromText()`` converts into the binary VECTOR type.
+
+Questions are embedded with an instruction prefix (``quantrag.search.QUERY_PREFIX``) and passages
+without one, as the model card recommends for retrieval.
+
+Usage: .venv/bin/python -m quantrag.embedding   (prints 384 and the token limit: the model works)
+"""
+
 from typing import Iterable, List
 
 import numpy as np

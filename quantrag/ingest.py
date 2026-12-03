@@ -1,3 +1,27 @@
+"""Load the committed corpus into MariaDB: articles, their passages and the passages' vectors.
+
+For every article in ``data_quant/pages.jsonl`` that is not yet in the ``articles`` table:
+
+1. insert the article: title, theme from ``corpus_titles.txt``, and its Wikipedia URL;
+2. cut it into chunks of at most ``MAX_WORDS`` = 200 words (``quantrag.chunking``);
+3. embed all its chunks in one batch (``quantrag.embedding``);
+4. insert the chunks, converting each vector with ``VEC_FromText(%s)`` into MariaDB's VECTOR
+   type; MariaDB updates the vector index on ``chunks.embedding`` as the rows arrive;
+5. commit.
+
+One article is one transaction. If anything fails, ``rollback()`` removes the half-written
+article and the script stops with the error. Articles committed earlier stay, and titles already
+in the table are skipped, so running the script again continues where it stopped. This is what
+keeping vectors in the transactional database buys: there is never an article without its
+vectors, nor vectors without their article.
+
+It also counts chunks longer than the model's 512-token window (their tail is not embedded) and
+prints the totals at the end. A full load of the 204 articles takes several minutes on a laptop
+CPU, almost all of it spent embedding.
+
+Usage: .venv/bin/python -m quantrag.ingest   (normally run for you by ``make setup``)
+"""
+
 import json
 from typing import Tuple
 from urllib.parse import quote

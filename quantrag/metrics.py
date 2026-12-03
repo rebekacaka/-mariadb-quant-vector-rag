@@ -1,3 +1,19 @@
+"""Score one ranked search result against a question's labels. Pure functions, no database.
+
+- ``first_position(article_ids, wanted)``: the 1-based rank of the first chunk that belongs to
+  ``wanted`` in a ranked list of article ids, or None if it never appears.
+- ``verdict(correct_pos, rival_pos, k=5)``: ``"confused"`` if the rival article is in the top k
+  and ranks above the correct one (or the correct one is not there); otherwise ``"found"`` if the
+  correct article is in the top k; otherwise ``"missed"``.
+
+These two rules define the atlas (``quantrag.atlas``). They are kept apart from the SQL so they
+can be read and tested on their own; ``tests/test_metrics.py`` checks each case.
+
+Usage (as a library):
+    first_position([12, 40, 12, 7], 7)        # 4
+    verdict(correct_pos=4, rival_pos=2)       # "confused"
+"""
+
 from typing import List, Optional
 
 # finds the 1-based rank of the first passage belonging to the target article

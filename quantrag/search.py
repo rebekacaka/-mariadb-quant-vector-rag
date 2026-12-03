@@ -1,3 +1,26 @@
+"""Ask the corpus a question in plain words and print the closest passages.
+
+How a search runs:
+
+1. the question gets the BGE instruction prefix ``QUERY_PREFIX`` (the model was trained to expect
+   it on queries, not on passages) and is embedded into 384 numbers;
+2. ``SEARCH_SQL`` finds the k chunks with the smallest ``VEC_DISTANCE_COSINE`` to the question,
+   inside a subquery, so MariaDB can answer it with the HNSW vector index;
+3. only those k rows are then joined to ``articles`` to get their titles.
+
+The order of steps 2 and 3 is the lesson of this file. Written as a plain
+``chunks JOIN articles ... ORDER BY distance LIMIT k``, the same query makes the optimizer start
+from ``articles`` and skip the vector index (put EXPLAIN in front of it and look at the ``key``
+column). Taking the nearest chunks first keeps the index and still returns relational data in
+one statement.
+
+For each of the top 5 passages it prints the cosine distance (0 means the same direction;
+smaller is closer), ``Title > Section``, and the first 200 characters of the passage.
+
+Usage: .venv/bin/python -m quantrag.search "how much do traders expect a stock price to move"
+       make search Q="what is value at risk"
+"""
+
 import sys
 from typing import Any, Sequence, Tuple
 

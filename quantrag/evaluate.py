@@ -1,3 +1,34 @@
+"""Measure how accurate and how fast the vector index is, on the ground-truth questions.
+
+For each question in the ``questions`` table (loaded by ``quantrag.load_questions``):
+
+- exact top 10 (``EXACT_SQL``): ``IGNORE INDEX (embedding)`` forces a full scan that compares the
+  question with every chunk. This is the true answer, the baseline.
+- indexed top 10 (``INDEXED_SQL``): the same query through the HNSW vector index, which is
+  approximate: faster, but it can miss true neighbours.
+
+and from them:
+
+- recall@10: the share of the exact top 10 the index also returned (how accurate the index is);
+- hit@1, hit@5: is the correct article first, or in the top 5 (how good the retrieval is);
+- margin: best rival-chunk distance minus best correct-chunk distance; negative means the rival
+  article is closer to the question than the right one;
+- exact_ms, index_ms: time of the SQL query alone, not of embedding the question.
+
+Choices that keep the comparison fair:
+
+- each question vector is converted once to MariaDB's binary format and sent as bytes. Sending
+  text with ``VEC_FromText(?)`` inside ORDER BY made the exact scan about 100 times slower;
+- one untimed warm-up pass runs first, so caches are filled before anything is timed;
+- latency is a median, which one slow query cannot move.
+
+Writes ``results/<run_name>.csv`` (one row per question) and prints recall, hit@1, hit@5 and
+median times per category and for all questions. Run it at least twice under different names to
+show that the numbers repeat.
+
+Usage: .venv/bin/python -m quantrag.evaluate <run_name>
+"""
+
 import csv
 import os
 import statistics
