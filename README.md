@@ -318,7 +318,18 @@ EXPLAIN SELECT chunk_id, VEC_DISTANCE_COSINE(embedding, @q) AS distance
 FROM chunks ORDER BY distance LIMIT 5;
 ```
 
-In the `key` column you should see `embedding`, the vector index.
+```text
++------+-------------+--------+-------+---------------+-----------+---------+------+------+-------+
+| id   | select_type | table  | type  | possible_keys | key       | key_len | ref  | rows | Extra |
++------+-------------+--------+-------+---------------+-----------+---------+------+------+-------+
+|    1 | SIMPLE      | chunks | index | NULL          | embedding | 1538    | NULL | 5    |       |
++------+-------------+--------+-------+---------------+-----------+---------+------+------+-------+
+```
+
+`key` is `embedding`, the vector index, and `rows` is 5: MariaDB expects to read only the 5
+passages it returns, instead of all 5,103. Compare step 7, where `IGNORE INDEX (embedding)` turns
+the index off: MariaDB then reads every row the filter admits, computes each distance and sorts
+them (`Using filesort`).
 
 ### 4. A join can keep the index; rounding the sort key does not
 
@@ -957,9 +968,13 @@ The effect of the first two on search quality is not measured yet.
    ([quantrag/deletes.py](quantrag/deletes.py)) and `make concurrency`
    ([quantrag/concurrency.py](quantrag/concurrency.py)) change the passages of scratch builds;
    `make mechanisms` ([quantrag/mechanisms.py](quantrag/mechanisms.py)) tests two explanations with
-   `ANALYZE` and `BENCHMARK`. All read the questions loaded by `make questions`; `make reproduce`
-   runs all but `builds`, `m-sweep`, `deletes`, `concurrency` and `mechanisms` (a minute or more
-   each).
+   `ANALYZE` and `BENCHMARK`; `make restart-effect`
+   ([quantrag/restart_effect.py](quantrag/restart_effect.py)) restarts the server between passes;
+   `make onnx-check` ([quantrag/onnx_check.py](quantrag/onnx_check.py)) compares the two embedders.
+   All read the questions loaded by `make questions`. `make reproduce` reruns the eight short ones
+   (about a minute and a half); `make reproduce-all` adds the six long ones (`builds`, `m-sweep`,
+   `deletes`, `concurrency`, `mechanisms`, `restart-effect`; 17 minutes on our laptop). Neither
+   runs `onnx-check`, which installs onnxruntime and downloads the model's ONNX export first.
 5. Every query vector is converted to MariaDB's binary format once, before timing. Each timed pass
    follows an untimed warm-up pass; times are medians; every experiment ran at least twice, and a
    prediction was written down before the `ef_search` sweep and the filtered-search experiment.
