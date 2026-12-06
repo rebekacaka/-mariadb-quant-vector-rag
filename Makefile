@@ -1,4 +1,4 @@
-.PHONY: setup setup-sql db user schema ingest links questions search eval atlas sweep filters builds m-sweep diversity join-path traps restart-effect native-cost deletes cascade-distance concurrency mechanisms search-light onnx-check examples charts check-numbers intervals reproduce reproduce-all test test-db clean
+.PHONY: setup setup-sql db user schema ingest links questions search eval atlas sweep filters builds m-sweep diversity join-path traps restart-effect native-cost deletes cascade-distance plan-stats concurrency mechanisms search-light onnx-check examples charts check-numbers intervals reproduce reproduce-all test test-db clean
 
 VENV = .venv
 PY = $(VENV)/bin/python
@@ -133,13 +133,18 @@ native-cost: db $(VENV)
 deletes: db $(VENV)
 	$(PY) -m quantrag.deletes $(NAME)
 
-# Inserts while another session reads: are the new passages found through the index, per
-# isolation level of the reader, 3 builds per condition, 2 runs: results/concurrency[_$(NAME)].csv
 # Cascade delete with a cosine and with a euclidean vector index, scratch builds:
 # results/cascade_distance[_$(NAME)].csv
 cascade-distance: db $(VENV)
 	$(PY) -m quantrag.cascade_distance $(NAME)
 
+# Plans straight after a load, 30 s later and after ANALYZE TABLE, on scratch tables filled one
+# article per commit as ingest does, 3 builds, 2 runs: results/plan_stats[_$(NAME)].csv
+plan-stats: db $(SQL_VENV)
+	$(SQL_PY) -m quantrag.plan_stats $(NAME)
+
+# Inserts while another session reads: are the new passages found through the index, per
+# isolation level of the reader, 3 builds per condition, 2 runs: results/concurrency[_$(NAME)].csv
 concurrency: db $(VENV)
 	$(PY) -m quantrag.concurrency $(NAME)
 
@@ -170,13 +175,14 @@ reproduce: questions
 	$(PY) -m quantrag.traps $(REPRO)
 	$(PY) -m quantrag.native_cost $(REPRO)
 
-# Everything `reproduce` runs, plus the seven long experiments (scratch builds and server restarts),
+# Everything `reproduce` runs, plus the eight long experiments (scratch builds and server restarts),
 # also into *_$(REPRO) files: your quantrag tables are not changed, but the server is restarted.
 reproduce-all: reproduce
 	$(PY) -m quantrag.builds $(REPRO)
 	$(PY) -m quantrag.m_sweep $(REPRO)
 	$(PY) -m quantrag.deletes $(REPRO)
 	$(PY) -m quantrag.cascade_distance $(REPRO)
+	$(PY) -m quantrag.plan_stats $(REPRO)
 	$(PY) -m quantrag.concurrency $(REPRO)
 	$(PY) -m quantrag.mechanisms $(REPRO)
 	$(PY) -m quantrag.restart_effect $(REPRO)
