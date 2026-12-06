@@ -1,5 +1,12 @@
 .PHONY: setup setup-sql db user schema ingest links questions search eval atlas sweep filters builds m-sweep diversity join-path traps restart-effect native-cost deletes cascade-distance plan-stats concurrency mechanisms search-light onnx-check examples charts check-numbers intervals reproduce reproduce-all test test-db clean
 
+# The Python that creates the virtual environments: `make setup PYTHON=python3.12` when `python3`
+# is an older version (a Mac's default often is).
+PYTHON ?= python3
+# we chose to stop with a message over letting `venv` build an environment with an older Python,
+# because the packages would then fail later with a less clear error, at the cost of one more line
+# per environment
+CHECK_PYTHON = @$(PYTHON) -c 'import sys; sys.exit(sys.version_info[:2] < (3, 12))' || { echo "Python 3.12 is needed, but $(PYTHON) is $$($(PYTHON) --version 2>&1). Install 3.12 and run, for example: make $(or $(MAKECMDGOALS),setup) PYTHON=python3.12"; exit 1; }
 VENV = .venv
 PY = $(VENV)/bin/python
 # A second, small environment (PyMySQL only) for `make setup-sql`; kept apart so that
@@ -25,12 +32,14 @@ setup-sql: $(SQL_VENV) db schema
 	$(SQL_PY) -m quantrag.load_questions
 
 $(SQL_VENV): requirements-sql.txt
-	python3 -m venv $(SQL_VENV)
+	$(CHECK_PYTHON)
+	$(PYTHON) -m venv $(SQL_VENV)
 	$(SQL_PY) -m pip install -r requirements-sql.txt
 	touch $(SQL_VENV)
 
 $(VENV): requirements.txt
-	python3 -m venv $(VENV)
+	$(CHECK_PYTHON)
+	$(PYTHON) -m venv $(VENV)
 	$(PY) -m pip install -r requirements.txt
 	touch $(VENV)
 
