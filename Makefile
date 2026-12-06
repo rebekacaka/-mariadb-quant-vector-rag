@@ -174,13 +174,16 @@ charts: $(VENV)
 check-numbers: $(VENV)
 	$(PY) -m scripts.check_numbers
 
-# Unit tests: no database, no model download
-test: $(VENV)
-	$(PY) -m pip install -r requirements-dev.txt
-	$(PY) -m pytest tests -m "not db" -v
+# Unit tests: no database, no model download. They run in the light environment (PyMySQL plus
+# requirements-dev.txt, no PyTorch): we chose that over the full .venv because the tests import no
+# model, at the cost of a second small environment next to .venv.
+test: $(SQL_VENV)
+	$(SQL_PY) -m pip install -r requirements-dev.txt
+	$(SQL_PY) -m pytest tests -m "not db" -v
 
 # Integration tests against the running server, in a scratch database quantrag_test built from
 # tests/fixtures/mini_corpus.json (the quantrag database is not touched)
-test-db: user $(VENV)
-	$(PY) -m pip install -q -r requirements-dev.txt
-	$(PY) -m pytest tests/test_db.py -m db -v
+test-db: db $(SQL_VENV)
+	$(SQL_PY) -m quantrag.app_user
+	$(SQL_PY) -m pip install -q -r requirements-dev.txt
+	$(SQL_PY) -m pytest tests/test_db.py -m db -v

@@ -10,9 +10,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      # the full requirements, as `make test` uses them locally (some tests import the
-      # embedding module); the CPU-only torch wheel keeps the download small
-      - run: pip install -r requirements.txt -r requirements-dev.txt
+      # the light requirements, as `make test` uses them locally: the unit tests import no
+      # model, so PyTorch is not installed (this job fails if a test starts to need it)
+      - run: pip install -r requirements-sql.txt -r requirements-dev.txt
       - run: python -m pytest tests -m "not db" -v
 
   integration:
