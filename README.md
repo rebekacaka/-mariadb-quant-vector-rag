@@ -222,7 +222,7 @@ contain only letters, digits, `_` and `-`.
 ### Tests
 
 ```bash
-make test       # 94 unit tests: chunking, metrics, CLI flags, SQL parameter order; no database
+make test       # 101 unit tests: chunking, metrics, CLI flags, SQL parameter order; no database
 make test-db    # 23 integration tests against the running server
 ```
 
