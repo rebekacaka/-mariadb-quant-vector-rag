@@ -13,6 +13,7 @@ Each section names the `make` target that reproduces it and the results file it 
 - [6. One passage per article finds two more answers, not significantly](#6-one-passage-per-article-finds-two-more-answers-not-significantly)
 - [7. Deletes, updates and other sessions](#7-deletes-updates-and-other-sessions)
 - [8. Data quality problems in the source text](#8-data-quality-problems-in-the-source-text)
+- [9. Passage length and overlap: no clear difference](#9-passage-length-and-overlap-no-clear-difference)
 - [Reproducing each result](#reproducing-each-result)
 
 ## Conditions
@@ -416,6 +417,40 @@ reproduce it at this size, and do not know its cause. Raw data:
 
 The effect of the first two on search quality is not measured yet.
 
+## 9. Passage length and overlap: no clear difference
+
+Every other section uses one chunking: passages of at most 200 words, no overlap. An experiment
+([quantrag/chunk_size.py](quantrag/chunk_size.py), `make chunk-size`, 2 runs) changes only that.
+It re-chunks the same 204 articles into passages of at most 100, 200 or 400 words, and into
+200-word passages that each repeat the last 50 words of the passage before. It embeds them with
+the same model into a scratch table with the same index (`M=6`, cosine) and asks the 60
+questions. The project's `chunks` table is not touched, and the 200-word variant gives the same
+5,103 passages.
+
+The exact scan's top 5 does not depend on the index build, so it shows the effect of the chunking
+alone (identical in both runs):
+
+| Passages | Count | Mean words | Over 512 tokens | Correct article in exact top 5 | Found / confused / missed | Fixed / broke vs 200 words |
+|---|---|---|---|---|---|---|
+| at most 100 words | 8,915 | 80.6 | 30 | 45 of 60 (0.750) | 36 / 14 / 10 | 1 / 2 |
+| at most 200 words (ours) | 5,103 | 136.4 | 194 | 46 of 60 (0.767) | 39 / 12 / 9 | |
+| at most 400 words | 3,560 | 193.1 | 392 | 44 of 60 (0.733) | 37 / 14 / 9 | 0 / 2 |
+| 200 words + 50 words of overlap | 5,103 | 156.5 | 272 | 44 of 60 (0.733) | 37 / 14 / 9 | 0 / 2 |
+
+- **No variant beat ours, and no difference is significant.** The four variants differ by one or
+  two questions out of 60. The sign tests against 200 words give p = 0.5 to 1.0. We can say the
+  choice did not matter much in this range; we cannot say 200 words is best.
+- **Overlap did not help.** Repeating 50 words made 2 questions worse and none better, and pushed
+  78 more passages over the model's 512 tokens. Those passages are cut, and the cut part is not
+  embedded.
+- **Longer passages run into the model's window.** At 400 words, 392 passages exceed 512 tokens.
+- **Through the index, shorter passages cost recall.** With 8,915 passages of 100 words, the
+  index's recall@10 against the exact scan was 0.817 to 0.870. The other variants gave 0.912 to
+  0.962. The search through the index also adds the build's noise: the hit rate of a variant
+  changed by up to 0.05 between the two runs, more than the differences in the table above
+  (raw data: [results/chunk_size.csv](results/chunk_size.csv), per question:
+  [results/chunk_size_questions.csv](results/chunk_size_questions.csv)).
+
 ## Reproducing each result
 
 Each experiment has its own target (setup and the database are in the README's [Setup](README.md#setup)):
@@ -442,6 +477,7 @@ Each experiment has its own target (setup and the database are in the README's [
 | `make native-cost` | `results/native_cost.csv` | insert time with and without the vector index, index size, embedding vs search time, 5 runs |
 | `make deletes` | `results/deletes.csv` | recall, empty results and graph size after deletes (direct and by cascade), updates and re-inserts, 10 builds each |
 | `make cascade-distance` | `results/cascade_distance.csv` | cascade delete vs direct delete with a cosine and a euclidean index, at `M=6` and `M=16` and on a 46-passage table, 3 builds each, 2 runs |
+| `make chunk-size` | `results/chunk_size.csv`, `results/chunk_size_questions.csv` | passages of at most 100, 200 and 400 words and 200 with 50 words of overlap, in a scratch table: hit rates and verdicts through the index and by exact scan, recall@10, fixed/broke vs 200 words, 2 runs |
 | `make plan-stats` | `results/plan_stats.csv` | the plans of tutorial steps 4 and 5 straight after a load, and after waiting, reading the statistics or `ANALYZE TABLE`, 3 builds each, 2 runs |
 | `make concurrency` | `results/concurrency.csv` | passages inserted while another session reads: found through the index, per isolation level, 6 builds each |
 | `make onnx-check` | `results/onnx_check.csv` | the ONNX export against sentence-transformers: question vectors, their top 10, every stored passage vector, 2 runs |
