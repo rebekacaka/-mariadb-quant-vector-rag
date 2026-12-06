@@ -143,8 +143,8 @@ make search Q="what is value at risk"
 starts MariaDB, creates the application user, loads the schema, ingests the articles, loads the
 links between them and the 60 evaluation questions. The first run downloads the Python packages
 and the embedding model. Running it again skips articles that are already loaded. To choose your
-own root password, copy `.env.example` to `.env` and edit it before the first run; the
-application user's password is generated into `.env`.
+own root password, copy `.env.example` to `.env` and edit it before the first run; otherwise a
+random one is written into `.env`, as is the application user's password.
 
 The first run prints two warnings that are not errors:
 - Hugging Face says the requests are unauthenticated: the model is public and needs no token.

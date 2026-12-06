@@ -34,8 +34,11 @@ $(VENV): requirements.txt
 	$(PY) -m pip install -r requirements.txt
 	touch $(VENV)
 
+# A new .env gets a random root password in place of the placeholder in .env.example: we chose
+# that over asking the reader to edit the file because a skipped step would otherwise leave
+# `change-me` as the root password, at the cost of a password the reader has to look up in .env.
 .env:
-	cp .env.example .env
+	sed "s/^MARIADB_ROOT_PASSWORD=change-me$$/MARIADB_ROOT_PASSWORD=$$(python3 -c 'import secrets; print(secrets.token_hex(16))')/" .env.example > .env
 
 # An .env from before the application user existed gets a random password for it; the value is
 # written to .env, never printed.
