@@ -6,7 +6,7 @@
 -- vector means no Python and no embedding model are needed: only the loaded database.
 --
 -- Run all of it:      make examples      (output of our run: results/examples.txt)
--- Or open the client: docker compose exec db sh -c 'mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" --default-character-set=utf8mb4 quantrag'
+-- Or open the client: docker compose exec db sh -c 'mariadb -u"$MARIADB_USER" -p"$MARIADB_PASSWORD" --default-character-set=utf8mb4 quantrag'
 -- and paste one step at a time. Step 2 sets @q; run it before the others.
 --
 -- How to read a plan (EXPLAIN): `key = embedding` means the HNSW vector index was used.
