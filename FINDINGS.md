@@ -1,0 +1,452 @@
+# QuantRAG: what we found
+
+The measurements behind the [README](README.md)'s headline results: every table, chart and caveat.
+Each section names the `make` target that reproduces it and the results file it wrote.
+
+## Contents
+
+- [1. Which questions get confused, and does hybrid search help?](#1-which-questions-get-confused-and-does-hybrid-search-help)
+- [2. Filtered search in one statement](#2-filtered-search-in-one-statement)
+- [3. The index compared with an exact search](#3-the-index-compared-with-an-exact-search)
+- [4. Every index build is a different graph](#4-every-index-build-is-a-different-graph)
+- [5. Query traps](#5-query-traps)
+- [6. One passage per article finds two more answers, not significantly](#6-one-passage-per-article-finds-two-more-answers-not-significantly)
+- [7. Deletes, updates and other sessions](#7-deletes-updates-and-other-sessions)
+- [8. Data quality problems in the source text](#8-data-quality-problems-in-the-source-text)
+- [Reproducing each result](#reproducing-each-result)
+
+## Conditions
+
+All numbers are from MariaDB 11.8.9 in Docker on one laptop (Intel i5-1145G7), 5,103 chunks,
+vector index `M=6`, `mhnsw_ef_search=20` unless stated. Sections 1 and 3 were measured on the
+index built at ingest. Adding the `word_count` index later rebuilt the table and its vector index;
+sections 2 and 5 were measured after that, and section 4 on 20 fresh builds. Section 4 explains why
+this matters.
+
+## 1. Which questions get confused, and does hybrid search help?
+
+Each question has a correct article and often a **rival** article that is easy to mix up with it.
+A question is **found** if the correct article is in the top 5 passages and ahead of the rival,
+**confused** if the rival is in the top 5 and ahead, and **missed** otherwise. Hybrid search merges
+vector and `FULLTEXT` rankings with reciprocal rank fusion (50 candidates each, constant 60).
+
+| Category (12 each) | Found, vector | Found, hybrid | Fixed | Broke |
+|---|---|---|---|---|
+| polysemy | 10 | 12 | 2 | 0 |
+| definition | 8 | 9 | 1 | 0 |
+| direction | 7 | 7 | 2 | 2 |
+| near synonym | 7 | 7 | 0 | 0 |
+| acronym | 7 | 6 | 0 | 1 |
+| **All 60** | **39** | **41** | **5** | **3** |
+
+Over all questions, confused went from 12 to 11 and missed from 9 to 8. With 5 fixed against 3
+broken, a two-sided sign test gives p of about 0.73, so this could easily be chance. Two runs gave
+the same verdict for every question under both methods. Positions further down the 50-candidate
+lists did move: 17 of 120 rows changed a position, 4 of those inside the top 5, none enough to
+change a verdict. Raw verdicts: [results/atlas.csv](results/atlas.csv) and
+[results/atlas_run2.csv](results/atlas_run2.csv) (`make atlas NAME=run2`).
+
+![Found, confused and missed questions per category, vector and hybrid; hybrid finds all 12 polysemy questions and one fewer acronym question](img/atlas.png)
+
+## 2. Filtered search in one statement
+
+The experiment ([quantrag/filters.py](quantrag/filters.py), `make filters`). A filtered search asks
+for the 5 nearest passages among those that pass an ordinary condition. Three single statements
+([quantrag/queries.py](quantrag/queries.py)) answer it:
+
+- **exact**: the filter in the `WHERE`, vector index switched off with `IGNORE INDEX (embedding)`.
+  Exact by construction, so it is the ground truth here.
+- **index**: the same statement with the optimizer free to choose. The plan reads `chunks`
+  through the vector index (`key = embedding`) and applies the filter to each row it reads. Straight
+  after a load, before the table statistics are refreshed, it reads `articles` first instead
+  ([query traps](#5-query-traps)).
+- **oversample**: the N nearest passages through the index in a derived table, then the filter
+  (N = 20 or 100 below). This is the common workaround when a vector store cannot filter.
+
+Three kinds of filter: an article's theme (`a.category = ?`), a passage's length
+(`c.word_count >= ?`), and **linked from** an article: only articles that a given article links to
+on Wikipedia, an `EXISTS` subquery on a third table, `article_links`
+(`--linked-from "Value at risk"`). The three link sources were chosen before the run for their
+spread of selectivity.
+
+60 questions × 13 filters, 2 runs (recall identical in both), on mains power, on a server
+restarted shortly before the run; times are medians of each run's timed pass, in milliseconds, as
+the range over the two runs (one value when both runs agree to 0.1 ms).
+"Short" is the share of queries that returned fewer than 5 rows.
+
+| Filter | Admits | exact, ms | index: recall@5 / ms | oversample N=20: recall / short | N=100: recall / short / ms |
+|---|---|---|---|---|---|
+| linked from *Market microstructure* | 2.7% | 2.7–2.8 | 1.000 / 3.3–3.4 | 0.12 / 93% | 0.48 / 73% / 1.0–1.1 |
+| linked from *Implied volatility* | 7.3% | 2.8–2.9 | 1.000 / 3.1 | 0.21 / 85% | 0.63 / 53% / 1.1–1.2 |
+| `category = portfolio` | 8.3% | 4.8 | 1.000 / 3.1 | 0.26 / 83% | 0.65 / 47% / 1.2 |
+| `category = risk` | 8.4% | 4.8–4.9 | 1.000 / 3.1–3.2 | 0.25 / 83% | 0.55 / 62% / 1.1–1.2 |
+| `category = microstructure` | 9.9% | 4.8–4.9 | 1.000 / 3.0–3.1 | 0.33 / 85% | 0.71 / 43% / 1.1–1.2 |
+| `word_count >= 200` | 11.8% | 1.4 | 1.000 / 2.9–3.0 | 0.51 / 88% | 0.99 / 0% / 1.1 |
+| linked from *Value at risk* | 16.5% | 3.1–3.2 | 1.000 / 3.0–3.1 | 0.47 / 65% | 0.88 / 15% / 1.1–1.2 |
+| `category = derivatives` | 17.8% | 4.7 | 1.000 / 2.9–3.0 | 0.47 / 65% | 0.91 / 8% / 1.2 |
+| `category = stochastic` | 19.9% | 5.2–5.3 | 1.000 / 3.7 | 0.15 / 88% | 0.28 / 80% / 1.1 |
+| `category = macro` | 35.8% | 4.7–4.8 | 1.000 / 3.0 | 0.33 / 72% | 0.77 / 32% / 1.1 |
+| `word_count >= 150` | 50.7% | 4.5–4.7 | 1.000 / 2.9 | 0.98 / 0% | 1.00 / 0% / 1.1 |
+| `word_count >= 80` | 77.5% | 6.6–6.8 | 1.000 / 2.9–3.0 | 0.99 / 0% | 1.00 / 0% / 1.2 |
+| `word_count >= 40` | 92.6% | 8.0–8.2 | 1.000 / 2.8–3.0 | 0.99 / 0% | 1.00 / 0% / 1.1–1.2 |
+
+Raw data: [results/filters.csv](results/filters.csv); plans: [results/filters_plans.csv](results/filters_plans.csv).
+
+![Recall@5 per filter: the filter in the statement stays at 1.0 for every filter; taking the 100 nearest and then filtering drops as low as 0.28, the 20 nearest as low as 0.12](img/filters.png)
+
+What this shows:
+
+- **MariaDB's own plan keeps recall when the filter is in the statement.** The **index** strategy
+  matched the exact top 5 for every question under every filter, including the link filter that
+  admits 2.7% of the passages through a subquery on another table, and never returned fewer than 5
+  rows. `ANALYZE` shows why ([tutorial step 5](TUTORIAL.md#5-combine-meaning-with-an-ordinary-filter)): the index is read in distance order
+  until `LIMIT` rows pass the filter, 168 rows for one `risk` query. The index is still approximate: 1.000 holds
+  for this build in this cache state, and section 4 shows that both can change what a search
+  returns.
+- **Oversampling fails on the filters that matter.** A category admitting 36% of all passages still
+  left 32% of queries short at N = 100, and `stochastic` (20%) kept only 0.28 of the true top 5. A
+  question's nearest passages sit in its own theme, so the share of the table a filter admits
+  understates how few of *those* neighbours pass it. Link filters fail the same way, worst of all:
+  at 2.7%, 73% of queries were short even at N = 100. Length filters, which cut across themes,
+  behaved as their share predicts.
+- **Raising `mhnsw_ef_search` did not help oversampling.** Every oversample cell was repeated with
+  `mhnsw_ef_search` raised to N (50, 100): recall was unchanged in all of them. With `LIMIT N` above
+  `ef_search`, the index already returned N rows.
+- **For a selective length filter, a B-tree beats the vector index.** The exact scan of
+  `word_count >= 200` uses the `word_count` index (601 rows estimated, `Using index condition`) and
+  took 1.4 ms against 2.9–3.0 ms for the vector index path. For a filter that admits most rows,
+  the exact scan is the slowest option (8.0–8.2 ms at 93%).
+
+So the CLI default (`--strategy auto`) is **index**. Limits: one index build, one corpus of 5,103
+passages, 13 filters of three kinds; recall is against the exact top 5 of the same filter. The
+links include those in Wikipedia's navigation boxes, not only in the prose, and were fetched on
+2026-12-03, later than the article text.
+
+## 3. The index compared with an exact search
+
+Top 10 passages for the 60 questions. The exact search uses `IGNORE INDEX (embedding)`. Times are
+medians of the database query only, after a warm-up pass, without embedding the question.
+
+| | [results/run3.csv](results/run3.csv) | [results/run4.csv](results/run4.csv) |
+|---|---|---|
+| Recall@10 of the index against the exact result | 0.905 | 0.905 |
+| Index search, median | 0.83 ms | 0.64 ms |
+| Exact search, median | 7.11 ms | 6.52 ms |
+| Correct article in top 1 / top 5 (index) | 0.500 / 0.767 | 0.500 / 0.767 |
+
+How sure these figures are: 95% bootstrap intervals over the 60 questions
+([results/intervals.csv](results/intervals.csv), `make intervals`) are 0.853 to 0.950 for
+recall@10, 0.367 to 0.633 for top 1 and 0.650 to 0.867 for top 5, the same in both runs. With 60
+questions, a difference of a few points between two hit rates is within this noise. The median
+times are tighter: 0.737 to 0.897 ms and 0.595 to 0.678 ms for the index, 6.677 to 9.046 ms and
+6.396 to 6.659 ms for the exact search (run 3, run 4).
+
+The index was about 9 to 10 times faster and returned about 90% of the exact top 10 **on this
+build**. Over 20 other builds, the same measurement ranged from 0.870 to 0.955 (next section).
+Each column is one `make eval NAME=...` run, one row per question.
+
+Two earlier runs, [results/run1.csv](results/run1.csv) and [results/run2.csv](results/run2.csv),
+gave the same recall and hit rates, but their exact search took a median of 689 and 701 ms. Back
+then the evaluation passed the question vector as text, inside `VEC_FromText(%s)` in the statement,
+which makes the exact scan about 100 times slower ([Query traps](#5-query-traps) measures it). We
+keep those files as a record and do not use their times; the evaluation now converts the vector
+once and binds it as binary.
+
+## 4. Every index build is a different graph
+
+We found this by accident: adding the `word_count` index rebuilt the `chunks` table, and recall@10
+of the same 60 questions changed although not a single row had. HNSW links each inserted vector
+into a layered graph, and two loads of the same rows can produce different graphs.
+
+An experiment ([quantrag/builds.py](quantrag/builds.py), `make builds`) measures the spread. Each
+build is a fresh scratch table, `CREATE TABLE chunks_build LIKE chunks` filled with
+`INSERT ... SELECT * FROM chunks` over a new connection: the same insert path as loading the data.
+For each build, the 60 questions are scored as in section 3. 10 builds per run, 2 runs:
+
+| `mhnsw_ef_search` | recall@10: mean (sd) | min to max | hit@5: mean | min to max |
+|---|---|---|---|---|
+| 10 | 0.862 (0.035) | 0.772 to 0.923 | 0.723 | 0.667 to 0.767 |
+| 20 (default) | 0.928 (0.023) | 0.870 to 0.955 | 0.751 | 0.717 to 0.767 |
+| 40 | 0.970 (0.010) | 0.945 to 0.985 | 0.765 | 0.750 to 0.783 |
+
+Raw data: [results/builds.csv](results/builds.csv). The mean recall@10 of a fresh build at the
+default ef 20 has a 95% bootstrap interval of 0.917 to 0.937 over these 20 builds
+([results/intervals.csv](results/intervals.csv)).
+
+- A single recall figure is one draw. The 0.905 in section 3 is inside the range, but a reader who
+  runs `make setup` gets a build of their own and will see a different value.
+- A wider search narrows the spread: the range shrinks from 0.15 at ef 10 to 0.04 at ef 40. Raising
+  `mhnsw_ef_search` buys stability as well as recall.
+- Whether the correct *article* is found (hit@5) moves much less than recall: most missed neighbours
+  are other passages of articles already in the top 5.
+
+**The same build also answers differently depending on what is in the server's cache.** In
+practice: after a restart, run one wide warm-up pass of queries before measuring or serving, and
+keep `mhnsw_max_cache_size` (16 MiB by default) above the size of the index
+([Where MariaDB is the worse home](README.md#where-mariadb-is-the-worse-home) measures 13.6 MB for ours).
+
+The evidence: MariaDB keeps the HNSW graph in an in-memory cache of at most `mhnsw_max_cache_size`
+bytes. Right after a restart, the first pass over the 60 questions found fewer true neighbours
+than the passes after it. An experiment ([quantrag/restart_effect.py](quantrag/restart_effect.py),
+`make restart-effect`) starts each condition from `docker compose restart db` and runs 4 passes at
+`mhnsw_ef_search` 10. We wrote down beforehand what a cache effect would look like: a lower first
+pass, no drop after a wide warm-up, and lower recall throughout with a small cache.
+
+| Condition, after a restart | pass 1 | pass 2 | pass 3 | pass 4 |
+|---|---|---|---|---|
+| plain | 0.815 / 0.815 | 0.857 / 0.857 | 0.857 / 0.857 | 0.857 / 0.857 |
+| one pass at ef 160 first | 0.858 / 0.857 | 0.858 / 0.857 | 0.858 / 0.857 | 0.858 / 0.857 |
+| `mhnsw_max_cache_size` at its minimum (1 MiB) | 0.780 / 0.790 | 0.792 / 0.788 | 0.785 / 0.792 | 0.793 / 0.790 |
+
+recall@10 against the exact top 10, run 1 / run 2. Raw data:
+[results/restart_effect.csv](results/restart_effect.csv). All three predictions held in both runs,
+so the evidence supports the cache as the cause of the restart effect.
+
+How the cache could change recall, from reading `sql/vector_mhnsw.cc` (11.8 branch); this is our
+reading of the code, not a measurement. The graph is loaded into the cache node by node, as
+searches reach it. When the cache grows past `mhnsw_max_cache_size`, it is dropped whole, not
+trimmed (`if (root_size(&root) > mhnsw_max_cache_size) reset(share);`). And the cache keeps two
+values learned from earlier searches, `diameter` and `ef_power`, which only ever grow and which the
+search uses to decide when to stop. A restart starts with nothing learned; one wide search at
+ef 160 teaches the cache at once; and a 1 MiB cache, smaller than our graph, is dropped again and
+again, so it keeps forgetting. That matches all three rows of the table. The vectors themselves are
+the same bytes in the cache as in the table, so which nodes happen to be loaded should not change
+a distance.
+
+## 5. Query traps
+
+**Several natural ways of writing the search silently lose the index.** They still return correct
+rows, by comparing every row and sorting, so the mistake does not show in the results. An experiment
+([quantrag/traps.py](quantrag/traps.py), `make traps`, `EXPLAIN` on `chunks` alone, 2 runs,
+same plans):
+
+| `ORDER BY` ... | Vector index used |
+|---|---|
+| `VEC_DISTANCE_COSINE(embedding, ?) LIMIT 10` | yes |
+| `VEC_DISTANCE(embedding, ?) LIMIT 10` (takes the index's own metric) | yes |
+| `VEC_DISTANCE_COSINE(?, embedding) LIMIT 10` (arguments swapped) | yes |
+| `ROUND(VEC_DISTANCE_COSINE(embedding, ?), 3) LIMIT 10` | **no** |
+| `VEC_DISTANCE_EUCLIDEAN(embedding, ?) LIMIT 10` on a cosine index | **no** |
+| `1 - VEC_DISTANCE_COSINE(embedding, ?) DESC LIMIT 10` (a similarity) | **no** |
+| `VEC_DISTANCE_COSINE(embedding, ?) DESC LIMIT 10` (farthest first) | **no** |
+| `VEC_DISTANCE_COSINE(embedding, ?)` without `LIMIT` | **no** |
+
+Raw data: [results/traps.csv](results/traps.csv). The rounding trap is the easiest to fall into:
+rounding for display in the select list is fine, but an alias of a rounded value used in
+`ORDER BY` is the rounded value ([tutorial step 4](TUTORIAL.md#4-a-join-can-keep-the-index-rounding-the-sort-key-does-not)). Our first notes blamed the join; isolating the
+cases showed it was the rounding.
+
+**A join that sorts by distance takes a slower path that is exact.** In short: when `chunks` is
+joined to another table in the same `ORDER BY ... LIMIT`, MariaDB searches the whole HNSW graph,
+so the answer is exact, `mhnsw_ef_search` has no effect, and each search costs about 2.5 ms more.
+Put the vector search in a derived table ([tutorial step 2](TUTORIAL.md#2-find-the-nearest-passages)) to keep the fast approximate path.
+
+An experiment ([quantrag/join_path.py](quantrag/join_path.py), `make join-path`, 2 runs with
+identical recall): recall@10 against the exact scan for the 60 questions.
+
+| `mhnsw_ef_search` | 1 | 5 | 10 | 20 | 40 |
+|---|---|---|---|---|---|
+| `chunks` only, `ORDER BY` distance `LIMIT 10` | 0.948 | 0.948 | 0.948 | 0.978 | 0.987 |
+| `chunks JOIN articles`, same `ORDER BY ... LIMIT 10` | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
+
+- Both plans show `key = embedding`, but the join took a median of about 2.8 ms at every setting
+  against about 0.2 ms for `chunks` alone ([results/join_path.csv](results/join_path.csv)).
+- Why (`ANALYZE`, [quantrag/mechanisms.py](quantrag/mechanisms.py), `make mechanisms`, 2 runs,
+  [results/mechanisms.csv](results/mechanisms.csv)): both shapes read only 10 rows from `chunks`,
+  so the extra time is in the graph search. The join took 2.15 to 2.30 ms at every `ef_search` from
+  20 to 10,000; the single-table form took as long only near the table's size (1.9 ms at 4,000;
+  2.1 to 2.2 ms at 5,103 and 10,000). The joined search is as wide as the table.
+- A join is not the cheap way to an exact answer: the single-table form is already exact at
+  `ef_search` 1,000 (0.8 ms).
+- The same path is why filtered search in one statement (section 2) loses nothing.
+
+**Converting the query vector inside `ORDER BY` made the exact search about 100 times slower.**
+In short: `VEC_FromText` in the statement is evaluated again for every row compared, so convert the
+vector once and bind the bytes, as every timed statement in this project does.
+
+With `VEC_FromText(?)` in the statement, the exact search took a median of 656 and 658 ms in two
+runs; binding a vector converted once beforehand took 6.7 ms (`make traps`, 10 questions,
+[results/traps.csv](results/traps.csv)). The index search barely notices (0.82 to 0.88 ms against
+0.40 to 0.66 ms), because it computes few distances. The text is converted again for every row
+compared (`make mechanisms`, 2 runs, 10 questions,
+[results/mechanisms.csv](results/mechanisms.csv)): one `VEC_FromText` of a question vector took 94
+to 112 µs, measured alone with `BENCHMARK(1000, ...)`, and the exact scan over the first N rows
+took 95 to 110 µs per row more with the text than with bytes, for every N from 500 to 5,103.
+
+**Straight after a load, the tutorial's joins skip the index until the statistics are refreshed.**
+The fresh clone ([fresh-clone check](checks/fresh-clone-2026-12-06.md)) got a different plan for
+[tutorial steps 4 and 5](TUTORIAL.md#4-a-join-can-keep-the-index-rounding-the-sort-key-does-not):
+it read `articles` first and computed the distance of every passage of each article. That is an
+exact search, so the rows were the same, but the index was not used. The cause is InnoDB's table
+statistics. Ingest commits one article at a time, so the statistics of `chunks` were taken while
+it held a few rows and said about one passage per article (there are 25). Loaded the same way, a
+new container gave the fresh clone's plans line for line, row estimates included.
+
+An experiment ([quantrag/plan_stats.py](quantrag/plan_stats.py), `make plan-stats`, 2 runs) loaded
+scratch copies of both tables one article per commit, recorded the plans of the two statements,
+did one thing, and recorded them again. Each line is 3 builds per run, 2 statements each:
+
+| After the load | Plans using the vector index, before | after |
+|---|---|---|
+| wait 30 seconds | 0 of 12 | 0 of 12 |
+| read the statistics (`information_schema.STATISTICS`, which `SHOW INDEX` also reads) | 0 of 12 | 12 of 12 |
+| `ANALYZE TABLE articles_build, chunks_build` | 0 of 12 | 12 of 12 |
+
+Raw data: [results/plan_stats.csv](results/plan_stats.csv). Every plan returned the exact top 5.
+InnoDB's background recalculation did run while we waited (the optimizer's row estimate for
+`chunks_build` went from 5,103 to between 4,083 and 4,222), but the plan stayed the same. That
+fits the fresh clone, which still had the exact plan minutes after setup. Merely reading the statistics also brings
+the index back, which is why our first attempts to reproduce the fresh clone failed: each one
+looked at the statistics before running the `EXPLAIN`.
+
+Since then, ingest and the link loader end with `ANALYZE TABLE` ([quantrag/ingest.py](quantrag/ingest.py)).
+Two new containers loaded that way ran the whole tutorial with the plans of
+[results/examples.txt](results/examples.txt), `r_rows = 168` in step 5 included, and the same
+rows; only the optimizer's row estimates differed, as sampled estimates do. So did the Intel Mac
+of the [Mac check](checks/mac-check-2026-12-06.md), a second machine. If you loaded your
+database before that change, run `ANALYZE TABLE articles, chunks;` once.
+
+## 6. One passage per article finds two more answers, not significantly
+
+Long articles have many chunks, so the 5 nearest passages often come from only one or two articles.
+`--mode diverse` keeps each article's best passage among the 50 nearest, so its top 5 names five
+articles: one window function over the derived table, shown in [sql/examples.sql](sql/examples.sql)
+step 10. An experiment ([quantrag/diversity.py](quantrag/diversity.py), `make diversity`, 2
+runs, identical; the 50 candidates were fixed before the run):
+
+| Distinct articles in the plain top 5 | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|
+| Questions | 9 | 19 | 14 | 12 | 6 |
+
+| Top 5 | correct article in it | found | confused | missed |
+|---|---|---|---|---|
+| plain | 46 of 60 (0.767) | 39 | 12 | 9 |
+| diverse | 48 of 60 (0.800) | 40 | 13 | 7 |
+
+The plain list is dominated by one or two articles for almost half of the questions (28 of 60), so
+the length bias is real. Yet it rarely hides the answer: the diverse list brings the correct article
+in for 2 questions, and one of them only behind the rival, so 1 question changed from missed to
+found and none broke (sign test p = 1.0). Diversity changes what a reader sees, five sources instead
+of two, more than whether the answer is there. Raw data: [results/diversity.csv](results/diversity.csv).
+
+## 7. Deletes, updates and other sessions
+
+A corpus changes: articles are removed and passages re-embedded, while others search. MariaDB
+updates the HNSW graph row by row, inside the transaction. An experiment
+([quantrag/deletes.py](quantrag/deletes.py), `make deletes`) makes a fresh build of the corpus in
+scratch tables, with a real `ON DELETE CASCADE` between them, changes the passages of the 20
+articles whose id is a multiple of 10 (434 passages), and scores the 60 questions against the exact
+top 10 of the rows that remain. 5 builds per condition, 2 runs: mean (min to max) over the 10
+builds.
+
+| Change | Passages | recall@10, ef 20 | recall@10, ef 40 | Questions with no row (fewer than 10), ef 20 | Graph tablespace |
+|---|---|---|---|---|---|
+| none (fresh build) | 5,103 | 0.920 (0.887 to 0.940) | 0.967 | 0 (0) | 13.6 MB |
+| `DELETE FROM chunks`, then the articles | 4,669 | 0.933 (0.902 to 0.963) | 0.969 | 0 (0) | 13.6 MB |
+| `DELETE FROM articles`, passages removed by the cascade | 4,669 | **0.752** (0.732 to 0.768) | **0.767** | **4 to 5 (16 to 21)** | 13.6 MB |
+| the cascade, then `ALTER TABLE ... FORCE` | 4,669 | **0.745** (0.707 to 0.768) | **0.766** | **4 to 5 (17 to 20)** | 13.6 MB |
+| the cascade, then the vector index dropped and added again | 4,669 | 0.927 (0.880 to 0.958) | 0.964 | 0 (0) | 12.6 MB |
+| passages deleted and inserted again | 5,103 | 0.927 (0.902 to 0.952) | 0.967 | 0 (0) | 13.6 MB |
+| vectors updated to another passage's, then back | 5,103 | 0.920 (0.900 to 0.942) | 0.968 | 0 (0) | 13.6 or 14.7 MB |
+
+Raw data: [results/deletes.csv](results/deletes.csv).
+
+- **Ordinary deletes and updates keep the index working.** Every condition that changes `chunks`
+  with its own statements stays within the spread of fresh builds
+  ([section 4](#4-every-index-build-is-a-different-graph)).
+- **A cascade does not.** The passages are gone from the table, but the graph still holds them;
+  searches near them return too few rows or none, without an error or a warning, and a wider
+  `mhnsw_ef_search` does not help. `ALTER TABLE ... FORCE` does not repair it; dropping and adding
+  the vector index does. MariaDB already has a confirmed, unresolved bug report for this,
+  [MDEV-41227](https://jira.mariadb.org/browse/MDEV-41227), filed by someone outside our team in
+  September 2026; it lists 11.8 as affected.
+- **Not only cosine, and not only our settings.** MDEV-41227 says a euclidean index is not
+  affected. Its euclidean case also differed from ours in two other ways: the index had `M=16`, and
+  the table held 25 rows. We tried each distance in three settings
+  ([quantrag/cascade_distance.py](quantrag/cascade_distance.py), `make cascade-distance`, 3 builds
+  per setting and distance in each of 2 runs,
+  [results/cascade_distance.csv](results/cascade_distance.csv)), and the cascade broke both
+  indexes in all of them:
+
+  | Setting | Fresh build, recall@10 | After the cascade | After a direct delete |
+  |---|---|---|---|
+  | `M=6`, 5,103 passages (ours), cosine | 0.923 to 0.962 | 0.737 to 0.768, 4 empty | 0.912 to 0.953, none empty |
+  | `M=6`, 5,103 passages, euclidean | 0.928 to 0.950 | 0.732 to 0.762, 4 to 5 empty | 0.923 to 0.942, none empty |
+  | `M=16`, 5,103 passages, cosine | 0.980 to 0.995 | 0.775 to 0.787, 4 empty | 0.980 to 0.995, none empty |
+  | `M=16`, 5,103 passages, euclidean | 0.977 to 0.997 | 0.770 to 0.787, 4 empty | 0.977 to 0.993, none empty |
+  | `M=16`, 46 passages (articles 8 to 10), cosine | 1.000 | 0.318, 14 empty | 0.998 to 1.000, none empty |
+  | `M=16`, 46 passages, euclidean | 1.000 | 0.318, 14 empty | 0.998, none empty |
+
+  "Empty" counts the 60 questions that got no row from the index. In the small table, 32 passages
+  remain after the delete, and the index returned fewer than 10 for 55 questions. So neither the
+  larger `M` nor the small table explains the report's euclidean result; we have not found what
+  does.
+  Why: in the server source (`sql/handler.cc`, 11.8
+  branch), the vector index is updated from `handler::ha_delete_row` (`hlindexes_on_delete`), the
+  call a `DELETE` statement goes through. Triggers are known not to fire on cascades because InnoDB
+  performs them inside the storage engine; our explanation is that cascades skip the vector
+  index for the same reason. Every distance and setting failing fits it; we have not read InnoDB's cascade
+  code, so it is not proven.
+- **Deleting does not give the space back.** The graph's tablespace stays at 13.6 MB after a tenth
+  of the passages are deleted; only rebuilding the index shrinks it, and updating vectors can grow
+  it.
+
+**Another session's work stays invisible until it commits.** Integration tests
+([tests/test_db.py](tests/test_db.py), two extra connections, `make test-db`) check that a vector
+search through the index never returns another session's uncommitted passages, still returns
+passages another session has deleted but not committed, and under REPEATABLE READ (InnoDB's
+default) gives the same answer within a transaction even after another session commits new
+passages. On the small test table we also saw such a passage stay missing from index searches,
+in every session, until `FLUSH TABLES`. A second experiment
+([quantrag/concurrency.py](quantrag/concurrency.py), `make concurrency`, 3 builds per condition,
+2 runs) looked for that on the full corpus: a writer inserts the 434 passages while a reader holds
+a REPEATABLE READ or READ COMMITTED transaction open, then each passage is searched with its own
+vector. With a reader at either level, 430 to 434 of the 434 came back in their own top 10 through
+the index, as with no reader at all (431 to 434); with the index off, all 434. So we could not
+reproduce it at this size, and do not know its cause. Raw data:
+[results/concurrency.csv](results/concurrency.csv).
+
+## 8. Data quality problems in the source text
+
+| Problem | Measured |
+|---|---|
+| Formulas arrive as one symbol per line | 71% of non-empty lines had 3 characters or fewer |
+| A 200-word limit does not limit tokens (leftover LaTeX) | 194 of 5,103 chunks exceed the model's 512 tokens |
+| A whole paragraph wrapped in heading marks | broke ingest for one article until fixed |
+
+The effect of the first two on search quality is not measured yet.
+
+## Reproducing each result
+
+Each experiment has its own target (setup and the database are in the README's [Setup](README.md#setup)):
+
+| Target | Writes | Measures |
+|---|---|---|
+| `make setup-sql` | all tables | loads the corpus from the vector snapshot, without PyTorch or the model |
+| `make search-light Q="..."` | nothing | the search with `--embedder onnx`, in `.venv-sql`, without PyTorch |
+| `make user` | application user `quantrag` | creates it, or resets its password and rights |
+| `make questions` | `questions` table | loads `data_quant/questions.csv` |
+| `make eval NAME=run4` | `results/run4.csv` | recall@10 against an exact scan, hit@1, hit@5, latency |
+| `make atlas NAME=run2` | `results/atlas_run2.csv` | found / confused / missed, vector vs hybrid |
+| `make sweep NAME=a` | `results/sweep_a.csv` | recall and latency for `mhnsw_ef_search` 10 to 160, 5 runs |
+| `make filters` | `results/filters.csv`, `results/filters_plans.csv` | filtered search: recall, short results and time per strategy and filter, 2 runs, plus query plans |
+| `make join-path` | `results/join_path.csv` | chunks-only vs join statement on the same index, across `mhnsw_ef_search`, 2 runs |
+| `make examples` | `results/examples.txt` | the SQL tutorial ([TUTORIAL.md](TUTORIAL.md)), run as one script |
+| `make builds` | `results/builds.csv` | recall and hit rates over 20 fresh index builds in a scratch table (your `chunks` table is not changed) |
+| `make m-sweep` | `results/m_sweep.csv` | recall, time, insert cost and size for HNSW `M` 6, 16, 32, 10 scratch builds each |
+| `make diversity` | `results/diversity.csv` | plain top 5 vs one passage per article: hit@5, verdicts, fixed/broke, 2 runs |
+| `make intervals` | `results/intervals.csv` | 95% bootstrap intervals over the 60 questions (runs 3 and 4) and over the 20 builds; reads the committed files, no database |
+| `make charts` | `img/*.png` | redraws the four charts (two here, two in the README's Design decisions) from the committed `results/*.csv` |
+| `make traps` | `results/traps.csv` | which ways of writing the search lose the index, and the cost of a vector passed as text, 2 runs |
+| `make restart-effect` | `results/restart_effect.csv` | recall in consecutive passes after a server restart, plain, after a wide warm-up and with the smallest cache, 2 runs (restarts the container) |
+| `make native-cost` | `results/native_cost.csv` | insert time with and without the vector index, index size, embedding vs search time, 5 runs |
+| `make deletes` | `results/deletes.csv` | recall, empty results and graph size after deletes (direct and by cascade), updates and re-inserts, 10 builds each |
+| `make cascade-distance` | `results/cascade_distance.csv` | cascade delete vs direct delete with a cosine and a euclidean index, at `M=6` and `M=16` and on a 46-passage table, 3 builds each, 2 runs |
+| `make plan-stats` | `results/plan_stats.csv` | the plans of tutorial steps 4 and 5 straight after a load, and after waiting, reading the statistics or `ANALYZE TABLE`, 3 builds each, 2 runs |
+| `make concurrency` | `results/concurrency.csv` | passages inserted while another session reads: found through the index, per isolation level, 6 builds each |
+| `make onnx-check` | `results/onnx_check.csv` | the ONNX export against sentence-transformers: question vectors, their top 10, every stored passage vector, 2 runs |
+| `make mechanisms` | `results/mechanisms.csv` | why the join is exact (`ANALYZE` across `mhnsw_ef_search`) and why `VEC_FromText` in `ORDER BY` is slow (cost per row scanned), 2 runs |
+
+Without `NAME`, the experiment targets write the files without a suffix. A run name may
+contain only letters, digits, `_` and `-`.
+
