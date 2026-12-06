@@ -356,6 +356,17 @@ The corpus is 204 English Wikipedia articles (764,539 words) in six themes: macr
 derivatives (43), portfolio (29), stochastic (29), risk (27) and microstructure (27).
 It is split into 5,103 chunks of at most about 200 words, each prefixed with `Title > Section`.
 
+Which code does each step (every module starts with a docstring that explains it in more detail):
+
+| Step | Modules | Make target |
+|---|---|---|
+| Build the corpus (run once, output committed) | [scripts/build_corpus.py](scripts/build_corpus.py) with [quantrag/fetch.py](quantrag/fetch.py) and [quantrag/corpus.py](quantrag/corpus.py); [scripts/build_links.py](scripts/build_links.py) | none: the outputs are in `data_quant/` |
+| Create the tables and the database user | [sql/01_schema.sql](sql/01_schema.sql), [sql/02_word_count_index.sql](sql/02_word_count_index.sql), [quantrag/app_user.py](quantrag/app_user.py), [quantrag/db.py](quantrag/db.py) | `make schema`, `make user` |
+| Clean, chunk, embed and load | [quantrag/ingest.py](quantrag/ingest.py) with [quantrag/chunking.py](quantrag/chunking.py) and [quantrag/embedding.py](quantrag/embedding.py), or the committed vectors through [quantrag/vector_file.py](quantrag/vector_file.py); [quantrag/links.py](quantrag/links.py); [quantrag/load_questions.py](quantrag/load_questions.py) with [quantrag/labels.py](quantrag/labels.py) | `make setup`, `make setup-sql`, `make questions` |
+| Search | [quantrag/search.py](quantrag/search.py) (command line), [quantrag/search_args.py](quantrag/search_args.py) (flags), [quantrag/queries.py](quantrag/queries.py) (every search statement) | `make search` |
+| Measure | [quantrag/evaluate.py](quantrag/evaluate.py) and one module per experiment (listed under [Method](#method)), scored by [quantrag/metrics.py](quantrag/metrics.py), named by [quantrag/runs.py](quantrag/runs.py) | one target per experiment |
+| Report | [scripts/make_charts.py](scripts/make_charts.py), [scripts/check_numbers.py](scripts/check_numbers.py) | `make charts`, `make check-numbers` |
+
 ## Data model
 
 ```mermaid
