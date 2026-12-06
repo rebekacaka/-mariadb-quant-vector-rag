@@ -1,0 +1,5 @@
+run,part,items,min_cosine,max_abs_diff,same_top10,same_set10,same_exact10,onnx_ms,st_ms
+1,questions,60,1.0,1.91e-07,59,60,60,10.4,19.2
+1,passages,5103,1.0,2.36e-07,,,,44.36,
+2,questions,60,1.0,1.91e-07,59,60,60,8.04,21.99
+2,passages,5103,1.0,2.36e-07,,,,56.36,

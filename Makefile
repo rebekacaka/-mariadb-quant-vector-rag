@@ -1,4 +1,4 @@
-.PHONY: setup setup-sql db user schema ingest links questions search eval atlas sweep filters builds m-sweep diversity join-path traps restart-effect native-cost deletes concurrency mechanisms search-light examples charts check-numbers reproduce test test-db clean
+.PHONY: setup setup-sql db user schema ingest links questions search eval atlas sweep filters builds m-sweep diversity join-path traps restart-effect native-cost deletes concurrency mechanisms search-light onnx-check examples charts check-numbers reproduce test test-db clean
 
 VENV = .venv
 PY = $(VENV)/bin/python
@@ -139,6 +139,12 @@ concurrency: db $(VENV)
 # conversion cost vs rows scanned, 2 runs: results/mechanisms[_$(NAME)].csv
 mechanisms: db $(VENV)
 	$(PY) -m quantrag.mechanisms $(NAME)
+
+# ONNX export vs sentence-transformers: question vectors, top 10, every stored passage, 2 runs:
+# results/onnx_check[_$(NAME)].csv
+onnx-check: db $(VENV)
+	$(PY) -m pip install -q -r requirements-onnx.txt
+	$(PY) -m quantrag.onnx_check $(NAME)
 
 # The README tutorial as one script (no Python needed); output kept in results/examples.txt
 examples: db
