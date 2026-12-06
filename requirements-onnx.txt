@@ -1,3 +1,6 @@
 # `make search-light` and `make onnx-check`: run the embedding model's ONNX export without PyTorch
-onnxruntime==1.32.0
+# onnxruntime stopped publishing Intel-Mac builds after 1.23.2, so Intel Macs get that version and
+# every other platform the version our results were measured with (results/onnx_check.csv).
+onnxruntime==1.32.0; sys_platform != "darwin" or platform_machine != "x86_64"
+onnxruntime==1.23.2; sys_platform == "darwin" and platform_machine == "x86_64"
 tokenizers==0.23.3
