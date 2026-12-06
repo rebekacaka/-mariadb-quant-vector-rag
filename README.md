@@ -41,14 +41,16 @@ python -m quantrag.search "how much do traders expect a stock price to move"
 
 ```
 0.246  Hedge (finance) > Hedging a stock price
+0.251  Technical analysis > Prices move in trends
 0.252  Stock market > Behavior of stock prices
 0.254  Margin (finance) > Price of stock for margin calls
 0.255  Efficient-market hypothesis > Theoretical background
-0.261  Technical analysis > Scientific technical analysis
 ```
 
 (Distances and headings only; the command also prints each passage. Run it inside the virtual
-environment, `.venv/bin/python -m quantrag.search ...`, or as `make search Q="..."`.)
+environment, `.venv/bin/python -m quantrag.search ...`, or as `make search Q="..."`. The search
+goes through the approximate HNSW index, so on your build the list can differ a little: see
+[Every index build is a different graph](#4-every-index-build-is-a-different-graph).)
 
 The question is about implied volatility. The search returned passages about general stock price
 behavior and hedging instead, probably because the question used everyday words ("traders", "stock
@@ -83,6 +85,7 @@ vector index used: yes
 | `--mode hybrid` | vector and `FULLTEXT` rankings fused in one statement (no filters) |
 | `--mode diverse` | one passage per article, the best of the 50 nearest (no filters, `--k` up to 50) |
 | `--explain` | print the query plan and whether the vector index was used |
+| `--embedder auto\|sentence-transformers\|onnx` | how the question is embedded; `onnx` needs no PyTorch (`make search-light`); `auto` uses sentence-transformers when it is installed |
 
 Every statement lives in [quantrag/queries.py](quantrag/queries.py), written so it can be pasted
 into the SQL client; values are always bound parameters.
@@ -116,7 +119,16 @@ embedding model, which are most of the first run's download and time: it install
 were measured on, bound as MariaDB's binary `VECTOR` values. Before inserting anything,
 `quantrag.ingest --vectors` cuts the articles into passages and refuses the snapshot unless its
 manifest ([data_quant/chunk_vectors.json](data_quant/chunk_vectors.json)) matches their count and a
-SHA-256 digest of their text. `make search` embeds your question, so it still needs `make setup`.
+SHA-256 digest of their text.
+
+To ask your own questions in this light setup, `make search-light Q="..."` adds onnxruntime and the
+model's tokenizer to `.venv-sql`, still without PyTorch, and embeds the question with the same model's ONNX export
+([quantrag/onnx_embedding.py](quantrag/onnx_embedding.py)), downloaded once from a fixed revision
+and checked by SHA-256. It gives the same answers: in `make onnx-check` (2 runs,
+[results/onnx_check.csv](results/onnx_check.csv)) the ONNX export re-made all 5,103 stored passage
+vectors to within 2.4e-7 in any of the 384 numbers; all 60 questions got the same exact top 10 in
+the same order, and the same 10 passages through the index, in the same order for 59 (in the
+other, two passages almost the same distance away swap places 9 and 10).
 
 The code connects as that application user, `quantrag` ([quantrag/app_user.py](quantrag/app_user.py),
 `make user`), which can read and write the `quantrag` and `quantrag_test` databases and create the
@@ -141,6 +153,7 @@ Each experiment also has its own target:
 | Target | Writes | Measures |
 |---|---|---|
 | `make setup-sql` | all tables | loads the corpus from the vector snapshot, without PyTorch or the model |
+| `make search-light Q="..."` | nothing | the search with `--embedder onnx`, in `.venv-sql`, without PyTorch |
 | `make user` | application user `quantrag` | creates it, or resets its password and rights |
 | `make questions` | `questions` table | loads `data_quant/questions.csv` |
 | `make eval NAME=run5` | `results/run5.csv` | recall@10 against an exact scan, hit@1, hit@5, latency |
@@ -158,6 +171,7 @@ Each experiment also has its own target:
 | `make native-cost` | `results/native_cost.csv` | insert time with and without the vector index, index size, embedding vs search time, 2 runs |
 | `make deletes` | `results/deletes.csv` | recall, empty results and graph size after deletes (direct and by cascade), updates and re-inserts, 10 builds each |
 | `make concurrency` | `results/concurrency.csv` | passages inserted while another session reads: found through the index, per isolation level, 6 builds each |
+| `make onnx-check` | `results/onnx_check.csv` | the ONNX export against sentence-transformers: question vectors, their top 10, every stored passage vector, 2 runs |
 | `make mechanisms` | `results/mechanisms.csv` | why the join is exact (`ANALYZE` across `mhnsw_ef_search`) and why `VEC_FromText` in `ORDER BY` is slow (cost per row scanned), 2 runs |
 
 Without `NAME`, the experiment targets write the files without a suffix. A run name may
@@ -168,7 +182,7 @@ contain only letters, digits, `_` and `-`.
 ### Tests
 
 ```bash
-make test       # 85 unit tests: chunking, metrics, CLI flags, SQL parameter order; no database
+make test       # 94 unit tests: chunking, metrics, CLI flags, SQL parameter order; no database
 make test-db    # 23 integration tests against the running server
 ```
 
