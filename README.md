@@ -21,6 +21,23 @@ Three ways in, the lightest first. Requirements are in [Setup](#setup).
 | Ask your own questions | `make setup`, then `make search Q="..."`; or, after `make setup-sql`, `make search-light Q="..."` (no PyTorch) | [Ask one question](#ask-one-question), for the flags |
 | Check our findings | `make reproduce` on a loaded database | [What we found](#what-we-found) and [Method](#method) |
 
+## Contents
+
+- [Headline results](#headline-results)
+- [Ask one question](#ask-one-question)
+- [Setup](#setup)
+- [Learn vector search in MariaDB](#learn-vector-search-in-mariadb): [Look at a stored vector](#1-look-at-a-stored-vector); [Find the nearest passages](#2-find-the-nearest-passages); [Check that the index is used](#3-check-that-the-index-is-used); [A join keeps the index; rounding the sort key does not](#4-a-join-keeps-the-index-rounding-the-sort-key-does-not); [Combine meaning with an ordinary filter](#5-combine-meaning-with-an-ordinary-filter); [Filter after the search, and lose everything](#6-filter-after-the-search-and-lose-everything); [Two indexes, one choice](#7-two-indexes-one-choice); [Meaning and keywords in one statement](#8-meaning-and-keywords-in-one-statement)
+- [How it works](#how-it-works)
+- [Data model](#data-model)
+- [Design decisions](#design-decisions)
+- [What we found](#what-we-found): [Which questions get confused, and does hybrid search help?](#1-which-questions-get-confused-and-does-hybrid-search-help); [Filtered search in one statement](#2-filtered-search-in-one-statement); [The index compared with an exact search](#3-the-index-compared-with-an-exact-search); [Every index build is a different graph](#4-every-index-build-is-a-different-graph); [Query traps](#5-query-traps); [One passage per article finds two more answers, not significantly](#6-one-passage-per-article-finds-two-more-answers-not-significantly); [Deletes, updates and other sessions](#7-deletes-updates-and-other-sessions); [Data quality problems in the source text](#8-data-quality-problems-in-the-source-text)
+- [Method](#method)
+- [Why MariaDB](#why-mariadb)
+- [Where MariaDB is the worse home](#where-mariadb-is-the-worse-home)
+- [Limitations](#limitations)
+- [Team](#team)
+- [Licence](#licence)
+
 ## Headline results
 
 - **A filter in the same statement lost no recall in our runs.** With `WHERE a.category = ?`,
