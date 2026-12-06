@@ -7,10 +7,12 @@ Usage: make test
        .venv/bin/python -m pytest tests/test_metrics.py -v
 """
 
+import statistics
+
 import pytest
 
-from quantrag.metrics import (first_position, one_per_article, overlap_recall, sign_test, spread,
-                              verdict)
+from quantrag.metrics import (bootstrap_interval, first_position, one_per_article, overlap_recall,
+                              sign_test, spread, verdict)
 
 
 # make sure positions are 1-based and stop at the first occurrence
@@ -73,3 +75,36 @@ def test_sign_test() -> None:
     assert sign_test(8, 2) == pytest.approx(2 * 56 / 1024)  # P(X <= 2), n = 10
     with pytest.raises(ValueError):
         sign_test(-1, 2)
+
+
+# the same value everywhere leaves nothing to resample: the interval is that value
+def test_bootstrap_interval_of_constant_values() -> None:
+    assert bootstrap_interval([0.5] * 20, statistics.mean, resamples=200) == (0.5, 0.5)
+
+
+# the interval surrounds the estimate and stays inside the range of the data
+def test_bootstrap_interval_contains_the_mean() -> None:
+    values = [0.0, 1.0] * 30
+    low, high = bootstrap_interval(values, statistics.mean, resamples=2000)
+    assert 0.0 <= low < statistics.mean(values) < high <= 1.0
+
+
+# a fixed seed gives the same interval twice, so results/intervals.csv is reproducible
+def test_bootstrap_interval_is_repeatable() -> None:
+    values = [float(i) for i in range(30)]
+    assert (bootstrap_interval(values, statistics.median, resamples=500, seed=7)
+            == bootstrap_interval(values, statistics.median, resamples=500, seed=7))
+
+
+# more data on the same distribution gives a narrower interval
+def test_bootstrap_interval_narrows_with_more_data() -> None:
+    small = bootstrap_interval([0.0, 1.0] * 10, statistics.mean, resamples=2000)
+    large = bootstrap_interval([0.0, 1.0] * 100, statistics.mean, resamples=2000)
+    assert large[1] - large[0] < small[1] - small[0]
+
+
+@pytest.mark.parametrize("values, level, resamples", [([], 0.95, 10), ([1.0], 1.0, 10),
+                                                      ([1.0], 0.95, 0)])
+def test_bootstrap_interval_rejects_bad_input(values: list, level: float, resamples: int) -> None:
+    with pytest.raises(ValueError):
+        bootstrap_interval(values, statistics.mean, resamples=resamples, level=level)

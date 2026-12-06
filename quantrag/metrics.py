@@ -9,6 +9,8 @@
   measurements, so results are reported as a spread rather than one number.
 - ``overlap_recall(found_ids, truth_ids)``: the share of the true top-k chunk ids that a search
   returned, used by the filtered-search experiment (``quantrag.filters``).
+- ``bootstrap_interval(values, statistic)``: a percentile bootstrap confidence interval for a
+  statistic (mean, median) of per-question values, used by ``quantrag.intervals``.
 
 The first two rules define the atlas (``quantrag.atlas``). They are kept apart from the SQL so they
 can be read and tested on their own; ``tests/test_metrics.py`` checks each case.
@@ -19,8 +21,9 @@ Usage (as a library):
 """
 
 import math
+import random
 import statistics
-from typing import Dict, List, Optional, Sequence, Set
+from typing import Callable, Dict, List, Optional, Sequence, Set, Tuple
 
 # finds the 1-based rank of the first passage belonging to the target article
 # returns None if the article never shows up in the returned list
@@ -91,3 +94,29 @@ def spread(values: Sequence[float]) -> Dict[str, float]:
         raise ValueError("spread() needs at least one value")
     sd = statistics.stdev(values) if len(values) > 1 else 0.0
     return {"mean": statistics.mean(values), "sd": sd, "min": min(values), "max": max(values)}
+
+
+def bootstrap_interval(values: Sequence[float], statistic: Callable[[Sequence[float]], float],
+                       resamples: int = 10000, level: float = 0.95,
+                       seed: int = 1) -> Tuple[float, float]:
+    """Percentile bootstrap interval of ``statistic(values)``.
+
+    Draws ``resamples`` samples of the same size with replacement, computes the statistic on each,
+    and returns the (1 - level) / 2 and (1 + level) / 2 quantiles of those results. We chose the
+    bootstrap over a normal-theory interval because recall and hit rates per question are bounded
+    and lumpy (hit@1 is 0 or 1) and latencies are skewed, at the cost of an interval that is itself
+    approximate for 60 values. A fixed ``seed`` makes the interval the same on every run.
+    """
+    if not values:
+        raise ValueError("bootstrap_interval() needs at least one value")
+    if not 0 < level < 1:
+        raise ValueError("level must be between 0 and 1")
+    if resamples < 1:
+        raise ValueError("resamples must be 1 or more")
+    rng = random.Random(seed)
+    n = len(values)
+    estimates = sorted(statistic([values[rng.randrange(n)] for _ in range(n)])
+                       for _ in range(resamples))
+    low_index = int(math.floor((1 - level) / 2 * (resamples - 1)))
+    high_index = int(math.ceil((1 + level) / 2 * (resamples - 1)))
+    return estimates[low_index], estimates[high_index]
