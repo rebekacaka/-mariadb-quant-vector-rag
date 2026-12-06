@@ -1,4 +1,4 @@
-.PHONY: setup setup-sql db user schema ingest links questions search eval atlas sweep filters builds m-sweep diversity join-path traps restart-effect native-cost deletes concurrency mechanisms search-light onnx-check examples charts check-numbers intervals reproduce reproduce-all test test-db clean
+.PHONY: setup setup-sql db user schema ingest links questions search eval atlas sweep filters builds m-sweep diversity join-path traps restart-effect native-cost deletes cascade-distance concurrency mechanisms search-light onnx-check examples charts check-numbers intervals reproduce reproduce-all test test-db clean
 
 VENV = .venv
 PY = $(VENV)/bin/python
@@ -135,6 +135,11 @@ deletes: db $(VENV)
 
 # Inserts while another session reads: are the new passages found through the index, per
 # isolation level of the reader, 3 builds per condition, 2 runs: results/concurrency[_$(NAME)].csv
+# Cascade delete with a cosine and with a euclidean vector index, scratch builds:
+# results/cascade_distance[_$(NAME)].csv
+cascade-distance: db $(VENV)
+	$(PY) -m quantrag.cascade_distance $(NAME)
+
 concurrency: db $(VENV)
 	$(PY) -m quantrag.concurrency $(NAME)
 
