@@ -1,10 +1,10 @@
 -- Schema for the quantrag database (Wikipedia articles, chunks, links, and eval questions).
 
--- For questions, I used UNIQUE on question_text so we don't accidentally insert duplicate test
--- questions, and NULL on rival_article_id for questions without a rival. For the foreign keys,
--- I put ON DELETE RESTRICT on correct_article_id (since it's NOT NULL and we don't want deleting
--- an article to silently wipe evaluation ground truth) and ON DELETE SET NULL on
--- rival_article_id so the question still survives if only the rival article gets removed.
+-- For questions, we used UNIQUE on question_text so that duplicate test questions cannot be
+-- inserted by accident, and NULL on rival_article_id for questions without a rival. For the
+-- foreign keys, we put ON DELETE RESTRICT on correct_article_id (it is NOT NULL, and deleting an
+-- article must not silently wipe evaluation ground truth) and ON DELETE SET NULL on
+-- rival_article_id, so the question survives if only the rival article is removed.
 
 
 CREATE TABLE IF NOT EXISTS articles (
