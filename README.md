@@ -52,8 +52,7 @@ Three ways in, the lightest first. Requirements are in [Setup](#setup).
 - **A recall figure describes one index build.** Twenty fresh builds of the same 5,103 vectors gave
   recall@10 from 0.870 to 0.955 at the default `mhnsw_ef_search` of 20. ([index builds](#4-every-index-build-is-a-different-graph))
 - **Five natural ways of writing the search silently switch the vector index off**, among them
-  `ROUND()` in `ORDER BY`, a Euclidean distance on a cosine index and a missing `LIMIT`. A join
-  did not on our build, but the optimizer may still choose to skip the index for one.
+  `ROUND()` in `ORDER BY`, a Euclidean distance on a cosine index and a missing `LIMIT`.
   ([query traps](#5-query-traps))
 - **A delete through a foreign-key cascade quietly damages the vector index.** With a tenth of the
   articles deleted by `ON DELETE CASCADE`, recall@10 fell from 0.920 to 0.752 and 4 to 5 of the 60
@@ -267,6 +266,13 @@ SELECT chunk_id, LEFT(VEC_ToText(embedding), 60) AS first_numbers
 FROM chunks ORDER BY chunk_id LIMIT 1;
 ```
 
+| chunk_id | first_numbers |
+|---|---|
+| 1 | [-0.0295707,-0.0140064,-0.0596667,0.0463206,-0.0273069,-0.01 |
+
+The column stores 384 four-byte numbers in MariaDB's binary `VECTOR` format; `VEC_ToText` turns
+them into text, cut here to the first 60 characters.
+
 ### 2. Find the nearest passages
 
 We use the vector of a stored passage (the introduction of *Implied volatility*) as the question:
@@ -358,8 +364,7 @@ Put `ANALYZE` in front of it to run it and see what was actually read. In our ru
 through `key = embedding` with `r_rows = 168`, and `r_filtered` for `a` was 2.98%: MariaDB walked
 the index from the nearest passage outwards and kept going until 5 passages from the `risk` theme
 had passed. That is why the filter costs no recall ([filtered search](#2-filtered-search-in-one-statement)).
-On the fresh clone the optimizer read the articles first instead and computed the distance of every
-`risk` passage exactly (step 4). That plan cannot miss a neighbour either.
+(This is our build's plan; for the exact plan a fresh clone got, see step 4.)
 
 ### 6. Filter after the search, and lose everything
 
@@ -394,9 +399,41 @@ For this 12% filter that exact plan was the faster one (section 2 of [What we fo
 
 ### 8. Meaning and keywords in one statement
 
-[sql/examples.sql](sql/examples.sql) step 8 sets `@text = 'implied volatility'` and fuses the 50
-nearest passages with the 50 best `FULLTEXT` matches by reciprocal rank fusion, using window
-functions and CTEs, no extra service:
+Fuse the 50 nearest passages with the 50 best `FULLTEXT` matches by reciprocal rank fusion: a
+passage scores 1 / (60 + its rank) in each list it appears in, and the scores are added. Window
+functions and CTEs do it in one statement, with no extra service (`1e0` forces floating-point
+division). The same statement, with bound parameters, is `HYBRID_SEARCH_SQL` in
+[quantrag/queries.py](quantrag/queries.py), used by `--mode hybrid`:
+
+```sql
+SET @text = 'implied volatility';
+
+WITH vec AS (
+  SELECT chunk_id, ROW_NUMBER() OVER (ORDER BY distance) AS pos
+  FROM (SELECT chunk_id, VEC_DISTANCE_COSINE(embedding, @q) AS distance
+        FROM chunks ORDER BY distance LIMIT 50) AS v
+),
+kw AS (
+  SELECT chunk_id, ROW_NUMBER() OVER (ORDER BY score DESC, chunk_id) AS pos
+  FROM (SELECT chunk_id, MATCH(chunk_text) AGAINST (@text) AS score
+        FROM chunks WHERE MATCH(chunk_text) AGAINST (@text)
+        ORDER BY score DESC, chunk_id LIMIT 50) AS k
+),
+fused AS (
+  SELECT chunk_id, SUM(1e0 / (60 + pos)) AS rrf
+  FROM (SELECT chunk_id, pos FROM vec
+        UNION ALL
+        SELECT chunk_id, pos FROM kw) AS both_lists
+  GROUP BY chunk_id
+)
+SELECT a.title, c.section, ROUND(fused.rrf, 4) AS rrf
+FROM fused
+JOIN chunks c ON c.chunk_id = fused.chunk_id
+JOIN articles a ON a.article_id = c.article_id
+ORDER BY fused.rrf DESC, fused.chunk_id
+LIMIT 5;
+```
+
 
 | title | section | rrf |
 |---|---|---|
@@ -601,8 +638,8 @@ for the 5 nearest passages among those that pass an ordinary condition. Three si
 - **exact**: the filter in the `WHERE`, vector index switched off with `IGNORE INDEX (embedding)`.
   Exact by construction, so it is the ground truth here.
 - **index**: the same statement with the optimizer free to choose. On our build the plan reads
-  `chunks` through the vector index (`key = embedding`) and applies the filter to each row it reads.
-  On a fresh clone the optimizer chose an exact search instead (tutorial step 4).
+  `chunks` through the vector index (`key = embedding`) and applies the filter to each row it reads
+  (a fresh clone got an exact plan instead: tutorial step 4).
 - **oversample**: the N nearest passages through the index in a derived table, then the filter
   (N = 20 or 100 below). This is the common workaround when a vector store cannot filter.
 
@@ -643,8 +680,7 @@ What this shows:
   matched the exact top 5 for every question under every filter, including the link filter that
   admits 2.7% of the passages through a subquery on another table, and never returned fewer than 5
   rows. `ANALYZE` shows why (tutorial step 5): on our build the index is read in distance order
-  until `LIMIT` rows pass the filter, 168 rows for one `risk` query. A reader's build may get the
-  exact plan instead, which keeps recall too. The index is still approximate: 1.000 holds
+  until `LIMIT` rows pass the filter, 168 rows for one `risk` query. The index is still approximate: 1.000 holds
   for this build in this cache state, and section 4 shows that both can change what a search
   returns.
 - **Oversampling fails on the filters that matter.** A category admitting 36% of all passages still
