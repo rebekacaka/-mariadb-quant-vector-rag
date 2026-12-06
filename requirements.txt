@@ -1,5 +1,9 @@
 --extra-index-url https://download.pytorch.org/whl/cpu
-torch==2.15.0+cpu
+# CPU-only PyTorch: the "+cpu" build skips the CUDA libraries on Linux and Windows. macOS has no
+# "+cpu" build; its plain build has no CUDA anyway (Apple silicon only: there is no 2.15 build for
+# Intel Macs, which can use `make setup-sql` and `make search-light` instead).
+torch==2.15.0+cpu; sys_platform != "darwin"
+torch==2.15.0; sys_platform == "darwin"
 sentence-transformers==6.2.0
 transformers==5.22.1
 PyMySQL==1.2.3
