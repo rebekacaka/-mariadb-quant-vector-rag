@@ -20,14 +20,14 @@ DISTANCE=COSINE``) is filled and the 60 questions are searched through the index
 passages become a list of article ids, scored like the rest of the project (hit@1, hit@5, the
 verdict found / confused / missed against the rival article, ``metrics.verdict``), and recall@10
 against an exact scan of the same table (``IGNORE INDEX``). The exact scan's own top 5 is scored
-the same way (``exact_hit5``, ``exact_found``): it does not depend on the index build, so it shows
+the same way, in the columns starting ``exact_``: it does not depend on the index build, so it shows
 the effect of the chunking alone, while the index figures add the build's noise (FINDINGS.md
 section 4). Questions fixed and broken against ``w200`` (through the index) get a two-sided sign
 test (``metrics.sign_test``). The runs differ only in the index build.
 
 Writes ``results/chunk_size.csv`` (one row per run and variant: passages, mean words, passages over
-the model's 512 tokens, hit@1, hit@5, found, confused, missed, recall@10, exact_hit5, exact_found,
-fixed and broken against w200, sign-test p) and ``results/chunk_size_questions.csv`` (one row per
+the model's 512 tokens; through the index hit@1, hit@5, found, confused, missed, recall@10, fixed
+and broken against w200, sign-test p; then the same for the exact scan with the prefix ``exact_``) and ``results/chunk_size_questions.csv`` (one row per
 run, variant and question: correct_pos, rival_pos, verdict, exact_correct_pos, exact_verdict,
 recall), or ``..._<run>.csv`` with a run name.
 
@@ -126,22 +126,30 @@ def score_question(found: Sequence[Tuple[Any, ...]], truth: Sequence[Tuple[Any, 
             "recall": round(overlap_recall([int(r[0]) for r in found], [int(r[0]) for r in truth]), 4)}
 
 
-def summarise(rows: Sequence[Dict[str, Any]], baseline: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
-    """hit@1, hit@5, verdict counts, mean recall, and fixed / broken against the baseline."""
+def summarise(rows: Sequence[Dict[str, Any]], baseline: Sequence[Dict[str, Any]],
+              prefix: str = "") -> Dict[str, Any]:
+    """hit@1, hit@5, verdict counts and fixed / broken against the baseline, for one list.
+
+    ``prefix`` chooses the list: ``""`` for the search through the index (``correct_pos``,
+    ``verdict``), which also gets the mean recall@10, or ``"exact_"`` for the exact scan
+    (``exact_correct_pos``, ``exact_verdict``). Every key returned starts with the prefix.
+    """
+    pos, verdict_key = prefix + "correct_pos", prefix + "verdict"
     n = len(rows)
-    hit = [r["correct_pos"] is not None for r in rows]
-    base_hit = {b["question_id"]: b["correct_pos"] is not None for b in baseline}
+    hit = [r[pos] is not None for r in rows]
+    base_hit = {b["question_id"]: b[pos] is not None for b in baseline}
     fixed = sum(1 for r, h in zip(rows, hit) if h and not base_hit[r["question_id"]])
     broke = sum(1 for r, h in zip(rows, hit) if not h and base_hit[r["question_id"]])
-    return {"hit1": round(sum(1 for r in rows if r["correct_pos"] == 1) / n, 4),
-            "hit5": round(sum(hit) / n, 4),
-            "found": sum(1 for r in rows if r["verdict"] == "found"),
-            "confused": sum(1 for r in rows if r["verdict"] == "confused"),
-            "missed": sum(1 for r in rows if r["verdict"] == "missed"),
-            "recall10": round(statistics.mean(r["recall"] for r in rows), 4),
-            "exact_hit5": round(sum(1 for r in rows if r["exact_correct_pos"] is not None) / n, 4),
-            "exact_found": sum(1 for r in rows if r["exact_verdict"] == "found"),
-            "fixed": fixed, "broke": broke, "sign_p": round(sign_test(fixed, broke), 4)}
+    result: Dict[str, Any] = {
+        "hit1": round(sum(1 for r in rows if r[pos] == 1) / n, 4),
+        "hit5": round(sum(hit) / n, 4),
+        "found": sum(1 for r in rows if r[verdict_key] == "found"),
+        "confused": sum(1 for r in rows if r[verdict_key] == "confused"),
+        "missed": sum(1 for r in rows if r[verdict_key] == "missed")}
+    if not prefix:
+        result["recall10"] = round(statistics.mean(r["recall"] for r in rows), 4)
+    result.update({"fixed": fixed, "broke": broke, "sign_p": round(sign_test(fixed, broke), 4)})
+    return {prefix + key: value for key, value in result.items()}
 
 
 def read_pages(path: str = PAGES_FILE) -> List[Tuple[str, str]]:
@@ -221,7 +229,8 @@ def main() -> None:
                 per_question.extend(scored)
             for variant, (rows, info) in prepared.items():
                 row = {"run": run, "variant": variant, **info,
-                       **summarise(by_variant[variant], by_variant[BASELINE])}
+                       **summarise(by_variant[variant], by_variant[BASELINE]),
+                       **summarise(by_variant[variant], by_variant[BASELINE], "exact_")}
                 summary.append(row)
                 print(row, flush=True)
     finally:

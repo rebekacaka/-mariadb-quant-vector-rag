@@ -80,4 +80,15 @@ def test_summarise_counts_fixed_and_broken_against_the_baseline() -> None:
     assert s["hit5"] == pytest.approx(2 / 3, abs=1e-4)
     assert s["hit1"] == pytest.approx(1 / 3, abs=1e-4)
     assert s["found"] == 2 and s["missed"] == 1
-    assert s["exact_hit5"] == pytest.approx(2 / 3, abs=1e-4) and s["exact_found"] == 2
+
+
+def test_summarise_scores_the_exact_list_with_a_prefix() -> None:
+    def row(qid: int, pos: Any, exact_pos: Any) -> Dict[str, Any]:
+        return {"question_id": qid, "correct_pos": pos, "verdict": "found" if pos else "missed",
+                "exact_correct_pos": exact_pos,
+                "exact_verdict": "found" if exact_pos else "missed", "recall": 1.0}
+    baseline = [row(1, 1, 1), row(2, None, None)]
+    variant = [row(1, 1, None), row(2, None, 3)]
+    s = summarise(variant, baseline, "exact_")
+    assert s["exact_fixed"] == 1 and s["exact_broke"] == 1 and s["exact_hit5"] == 0.5
+    assert "recall10" not in s and "hit5" not in s
