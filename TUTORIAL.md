@@ -269,3 +269,16 @@ LIMIT 5;
 
 Whether one passage per article finds more correct answers is measured in
 [README, What we found, section 6](README.md#6-one-passage-per-article-finds-two-more-answers-not-significantly).
+
+## Further reading
+
+MariaDB's own documentation of what these steps use:
+
+- [CREATE TABLE with Vectors](https://mariadb.com/docs/server/reference/sql-structure/vectors/create-table-with-vectors): the `VECTOR(384)` column and the
+  `VECTOR INDEX ... M=6 DISTANCE=COSINE` of [sql/01_schema.sql](sql/01_schema.sql).
+- [Vector Functions](https://mariadb.com/docs/server/reference/sql-structure/vectors/vector-functions): `VEC_ToText` (step 1), `VEC_DISTANCE_COSINE`
+  (every search), and `VEC_FromText`, which the project's Python code uses to turn a question's
+  vector into MariaDB's format.
+- [Vector System Variables](https://mariadb.com/docs/server/reference/sql-structure/vectors/vector-system-variables): `mhnsw_ef_search`, which trades recall
+  for time ([README, Design decisions](README.md#design-decisions)), and `mhnsw_max_cache_size`.
+- [Vectors](https://mariadb.com/docs/server/reference/sql-structure/vectors): the overview these pages belong to.
