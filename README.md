@@ -225,6 +225,9 @@ make test       # 94 unit tests: chunking, metrics, CLI flags, SQL parameter ord
 make test-db    # 23 integration tests against the running server
 ```
 
+Neither needs the model or PyTorch: both run in the small `.venv-sql` environment (PyMySQL and the
+test tools in [requirements-dev.txt](requirements-dev.txt)), and so does the CI job.
+
 `make test-db` builds a separate database, `quantrag_test`, from the schema files and 30 real
 passages with their stored vectors ([tests/fixtures/mini_corpus.json](tests/fixtures/mini_corpus.json)),
 runs every changing test inside a transaction that is rolled back, and drops the database at the
