@@ -123,16 +123,24 @@ into the SQL client; values are always bound parameters.
 
 ## Setup
 
-Requirements: Linux, Docker with Compose (v2, for `up --wait`), Python 3.12 with `venv`, and
-`make`. On 2026-12-06 we followed this section from a fresh clone, in a new user account on Ubuntu
-with no model cache and no database container. Every command ran without an error
-([fresh-clone check](checks/fresh-clone-2026-12-06.md), with the terminal log). We have not tried
-macOS or Windows. Setup uses only
-those tools plus `grep` and `printf` in the Makefile, so macOS with Docker Desktop, or Windows
-inside WSL 2, may work unchanged; on Windows outside WSL, `make` and the `.venv/bin/python` paths
-will not. On macOS, [requirements.txt](requirements.txt) installs PyTorch's plain build, because
-its CPU-only `+cpu` build exists only for Linux and Windows. PyTorch 2.15 has no build for Intel
-Macs at all: there, use `make setup-sql` and `make search-light`, which need no PyTorch.
+Requirements: Linux or macOS, Docker with Compose (v2, for `up --wait`) and running (on a Mac,
+start Docker Desktop first), Python 3.12 with `venv`, and `make`. If `python3` is an older
+version, `make` stops and says so; point it at 3.12 with, for example,
+`make setup PYTHON=python3.12`.
+
+Where we ran it, on 2026-12-06:
+- **Linux**: a fresh clone in a new user account on Ubuntu, with no model cache and no database
+  container. Every command ran without an error ([fresh-clone check](checks/fresh-clone-2026-12-06.md)).
+- **An Intel Mac** (macOS 14.6), a second machine: `make setup-sql`, the tests and the tutorial
+  ran unchanged, with the same plans and rows. `make search-light` needed an older `onnxruntime`,
+  which [requirements-onnx.txt](requirements-onnx.txt) now installs on Intel Macs
+  ([Mac check](checks/mac-check-2026-12-06.md)).
+
+PyTorch 2.15 has no build for Intel Macs, so there use `make setup-sql` and `make search-light`,
+which need no PyTorch. On Apple silicon, [requirements.txt](requirements.txt) installs PyTorch's
+plain build (its CPU-only `+cpu` build exists only for Linux and Windows); we have not tried
+`make setup` there. Windows is untried: inside WSL 2 it may work unchanged, but outside WSL `make`
+and the `.venv/bin/python` paths will not.
 
 ```bash
 git clone https://github.com/rebekacaka/-mariadb-quant-vector-rag.git quantrag
@@ -714,7 +722,8 @@ looked at the statistics before running the `EXPLAIN`.
 Since then, ingest and the link loader end with `ANALYZE TABLE` ([quantrag/ingest.py](quantrag/ingest.py)).
 Two new containers loaded that way ran the whole tutorial with the plans of
 [results/examples.txt](results/examples.txt), `r_rows = 168` in step 5 included, and the same
-rows; only the optimizer's row estimates differed, as sampled estimates do. If you loaded your
+rows; only the optimizer's row estimates differed, as sampled estimates do. So did the Intel Mac
+of the [Mac check](checks/mac-check-2026-12-06.md), a second machine. If you loaded your
 database before that change, run `ANALYZE TABLE articles, chunks;` once.
 
 ### 6. One passage per article finds two more answers, not significantly
@@ -933,8 +942,11 @@ answers it.
 
 Passages longer than 512 tokens are cut off by the model, so only their beginning is embedded.
 
-Setup has only been run on Linux, on one machine: once in our working copy and once from a fresh
-clone under a new user account ([fresh-clone check](checks/fresh-clone-2026-12-06.md)). That
+Setup has been run on two machines: on Linux, in our working copy and from a fresh clone under a
+new user account ([fresh-clone check](checks/fresh-clone-2026-12-06.md)), and on an Intel Mac
+without PyTorch ([Mac check](checks/mac-check-2026-12-06.md)). Every measurement in this README
+comes from the Linux laptop. The full `make setup` with the model has not run on a second machine,
+and Windows is untried. The Linux
 fresh clone got other plans for [tutorial steps 4 and 5](TUTORIAL.md#4-a-join-can-keep-the-index-rounding-the-sort-key-does-not)
 than our database, because its table statistics were still those of an almost empty table; setup now
 refreshes them ([query traps](#5-query-traps)).
