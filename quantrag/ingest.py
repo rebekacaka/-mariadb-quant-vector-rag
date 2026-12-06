@@ -11,6 +11,13 @@ For every article in ``data_quant/pages.jsonl`` that is not yet in the ``article
    MariaDB updates the vector index on ``chunks.embedding`` as the rows arrive;
 5. commit.
 
+After the last article it runs ``ANALYZE TABLE articles, chunks``. Without it the optimizer plans
+the tutorial's joins from statistics taken while ``chunks`` held a few rows: it reads ``articles``
+first and computes every distance (an exact search) instead of walking the vector index, and in
+``make plan-stats`` waiting 30 s did not change that, while ``ANALYZE TABLE`` did (all builds). We
+chose to analyze at the end of the load over leaving it to InnoDB's background recalculation
+because a reader's plans then match the tutorial's, at the cost of one more statement per load.
+
 One article is one transaction. If anything fails, ``rollback()`` removes the half-written
 article and the script stops with the error. Articles committed earlier stay, and titles already
 in the table are skipped, so running the script again continues where it stopped. This is what
@@ -46,6 +53,7 @@ if TYPE_CHECKING:                       # for the annotation only; imported for 
 PAGES_FILE = "data_quant/pages.jsonl"
 TITLES_FILE = "data_quant/corpus_titles.txt"
 MAX_WORDS = 200
+ANALYZE_SQL = "ANALYZE TABLE articles, chunks"
 
 
 def article_url(title: str) -> str:
@@ -138,6 +146,8 @@ def main() -> None:
                 raise
             total += count
             print(title, count)
+        cursor.execute(ANALYZE_SQL)     # fresh statistics for the optimizer (see the docstring)
+        cursor.fetchall()
     conn.close()
     print("chunks inserted:", total)
     if stored is None:

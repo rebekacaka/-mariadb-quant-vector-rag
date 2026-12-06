@@ -11,8 +11,10 @@ Why it matters: with the edges in the database, "passages near my question, but 
 that *Value at risk* links to" is one SQL statement, a vector search combined with a relational
 condition on another table (``quantrag.queries``, ``--linked-from``).
 
-Reads ``data_quant/links.jsonl``; writes ``article_links`` in one transaction and prints the number
-of edges. ``corpus_edges`` has no database imports, so it is unit tested (``tests/test_links.py``).
+Reads ``data_quant/links.jsonl``; writes ``article_links`` in one transaction, refreshes its
+statistics with ``ANALYZE TABLE`` for the same reason as ``quantrag.ingest`` (the optimizer should
+not plan the ``--linked-from`` filter from statistics of an empty table) and prints the number of
+edges. ``corpus_edges`` has no database imports, so it is unit tested (``tests/test_links.py``).
 
 Usage: .venv/bin/python -m quantrag.links   (or: make links; part of make setup)
 """
@@ -21,6 +23,8 @@ import json
 from typing import Dict, Iterable, List, Set, Tuple
 
 LINKS_FILE = "data_quant/links.jsonl"
+
+ANALYZE_SQL = "ANALYZE TABLE article_links"
 
 # titles are bound parameters; ids are looked up in the same statement, so nothing is assembled
 INSERT_EDGE_SQL = """
@@ -67,6 +71,8 @@ def main() -> None:
         edges = corpus_edges(read_links(LINKS_FILE), corpus)
         cursor.executemany(INSERT_EDGE_SQL, edges)
         conn.commit()
+        cursor.execute(ANALYZE_SQL)
+        cursor.fetchall()
         cursor.execute(COUNT_SQL)
         row = cursor.fetchone()
     conn.close()
