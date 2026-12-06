@@ -14,22 +14,30 @@ at most 512 tokens of a text: anything longer is cut off without a warning.
 Questions are embedded with an instruction prefix (``quantrag.search.QUERY_PREFIX``) and passages
 without one, as the model card recommends for retrieval.
 
+sentence-transformers (and with it PyTorch) is imported only inside ``load_model()``, so this
+module, and ``quantrag.search``, can be imported where PyTorch is not installed. There
+``quantrag.onnx_embedding`` computes the same vectors (``make search-light``).
+
 Usage: .venv/bin/python -m quantrag.embedding   (prints 384 and the token limit: the model works)
 """
 
-from typing import Iterable, List
+from typing import TYPE_CHECKING, Iterable, List
 
 import numpy as np
-from sentence_transformers import SentenceTransformer
+
+if TYPE_CHECKING:
+    from sentence_transformers import SentenceTransformer
 
 MODEL_NAME = "BAAI/bge-small-en-v1.5"
 
 
-def load_model() -> SentenceTransformer:
+def load_model() -> "SentenceTransformer":
+    # imported here, not at the top: importing it loads PyTorch, which the light setup lacks
+    from sentence_transformers import SentenceTransformer
     return SentenceTransformer(MODEL_NAME)
 
 
-def embed(model: SentenceTransformer, texts: List[str]) -> np.ndarray:
+def embed(model: "SentenceTransformer", texts: List[str]) -> np.ndarray:
     return model.encode(texts, normalize_embeddings=True)
 
 

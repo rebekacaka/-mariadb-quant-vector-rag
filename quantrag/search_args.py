@@ -15,6 +15,10 @@ database or the embedding model (``tests/test_search_args.py``). What it enforce
   index), ``exact`` (scan without the index), ``oversample`` (N nearest through the index, then
   filter; can return fewer than k rows) or ``auto`` (the default, chosen by ``make filters``:
   the same as ``index``).
+- ``--embedder`` says how the question is turned into a vector: ``sentence-transformers`` (the
+  library the passages were embedded with; needs PyTorch), ``onnx`` (the same model's ONNX export,
+  ``quantrag.onnx_embedding``; no PyTorch) or ``auto`` (the default: sentence-transformers if it is
+  installed, otherwise onnx; ``choose_embedder``).
 
 Whether a ``--category`` exists is checked later against the database, because the list of
 categories lives there.
@@ -32,6 +36,7 @@ from quantrag.queries import DIVERSE_CANDIDATES
 
 MODES = ["vector", "hybrid", "diverse"]
 STRATEGIES = ["auto", "exact", "index", "oversample"]
+EMBEDDERS = ["auto", "sentence-transformers", "onnx"]
 MAX_K = 100
 
 
@@ -45,6 +50,7 @@ class SearchArgs:
     strategy: str
     explain: bool
     linked_from: Optional[str] = None
+    embedder: str = "auto"
 
     @property
     def filtered(self) -> bool:
@@ -84,9 +90,21 @@ def build_parser() -> argparse.ArgumentParser:
                         help="only articles that the article TITLE links to on Wikipedia")
     parser.add_argument("--strategy", choices=STRATEGIES, default="auto",
                         help="how a filter is applied (default auto = index)")
+    parser.add_argument("--embedder", choices=EMBEDDERS, default="auto",
+                        help="how the question is embedded: sentence-transformers (needs PyTorch), "
+                             "onnx (no PyTorch, same vectors) or auto (the first one installed)")
     parser.add_argument("--explain", action="store_true",
                         help="print the query plan and whether the vector index is used")
     return parser
+
+
+def choose_embedder(requested: str, sentence_transformers_installed: bool) -> str:
+    """The embedder to use. ``auto`` prefers sentence-transformers, the library the stored passage
+    vectors were made with, and falls back to the ONNX export when PyTorch is not installed
+    (``make setup-sql``); an explicit choice is kept even if it then fails to import."""
+    if requested != "auto":
+        return requested
+    return "sentence-transformers" if sentence_transformers_installed else "onnx"
 
 
 def parse_args(argv: Sequence[str]) -> SearchArgs:
@@ -99,7 +117,7 @@ def parse_args(argv: Sequence[str]) -> SearchArgs:
         parser.error("a QUESTION is required")
     args = SearchArgs(question=question, k=ns.k, mode=ns.mode, category=ns.category,
                       min_words=ns.min_words, strategy=ns.strategy, explain=ns.explain,
-                      linked_from=ns.linked_from)
+                      linked_from=ns.linked_from, embedder=ns.embedder)
     if args.mode in ("hybrid", "diverse") and args.filtered:
         parser.error(f"--mode {args.mode} does not take --category, --min-words or --linked-from")
     if args.mode == "diverse" and args.k > DIVERSE_CANDIDATES:

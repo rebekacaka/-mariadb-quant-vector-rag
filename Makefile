@@ -1,4 +1,4 @@
-.PHONY: setup setup-sql db user schema ingest links questions search eval atlas sweep filters builds m-sweep diversity join-path traps restart-effect native-cost deletes concurrency mechanisms examples charts check-numbers reproduce test test-db clean
+.PHONY: setup setup-sql db user schema ingest links questions search eval atlas sweep filters builds m-sweep diversity join-path traps restart-effect native-cost deletes concurrency mechanisms search-light examples charts check-numbers reproduce test test-db clean
 
 VENV = .venv
 PY = $(VENV)/bin/python
@@ -64,6 +64,11 @@ questions: user $(VENV)
 
 search: $(VENV)
 	$(PY) -m quantrag.search "$(Q)" $(ARGS)
+
+# the same search without PyTorch, after `make setup-sql`: the model's ONNX export (quantrag/onnx_embedding.py)
+search-light: $(SQL_VENV)
+	$(SQL_PY) -m pip install -q -r requirements-onnx.txt
+	$(SQL_PY) -m quantrag.search --embedder onnx "$(Q)" $(ARGS)
 
 # Recall, hit@1, hit@5 and latency against an exact scan: results/$(NAME).csv
 eval: db $(VENV)

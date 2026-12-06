@@ -20,6 +20,11 @@ How a search runs:
    - ``--mode diverse``: like ``vector``, but at most one passage per article (the best one among
      the 50 nearest), so one long article cannot fill the whole list.
 
+``--embedder`` chooses how the question is embedded: sentence-transformers (``make setup``) or the
+same model's ONNX export (``quantrag.onnx_embedding``), which needs no PyTorch and so works after
+``make setup-sql`` (``make search-light``). ``make onnx-check`` measured that both give the same
+vectors and the same passages.
+
 ``--explain`` prints the query plan of the statement that actually ran and says whether MariaDB
 used the vector index (``key = embedding``). This is how to see the feature at work.
 
@@ -33,22 +38,23 @@ Usage: .venv/bin/python -m quantrag.search "how much do traders expect a stock p
        .venv/bin/python -m quantrag.search --linked-from "Value at risk" "how bad can losses get"
        .venv/bin/python -m quantrag.search --category risk --explain "what is value at risk"
        make search Q="what is value at risk" ARGS="--min-words 80 --strategy exact"
+       make search-light Q="what is value at risk"     (no PyTorch: --embedder onnx)
 """
 
+import importlib.util
 import sys
 from typing import Any, Dict, List, Sequence, Tuple
 
 import pymysql
 from pymysql.cursors import Cursor
-from sentence_transformers import SentenceTransformer
 
 from quantrag.db import connect
-from quantrag.embedding import embed, load_model, to_vector_text
+from quantrag.embedding import to_vector_text
 from quantrag.queries import (CATEGORIES_SQL, DEFAULT_OVERSAMPLE, DIVERSE_SQL, FILTERED_EXACT_SQL,
                               FILTERED_INDEX_SQL, FILTERED_OVERSAMPLE_SQL, HYBRID_SEARCH_SQL,
                               TITLE_EXISTS_SQL, VECTOR_SQL, diverse_params, filtered_params, hybrid_params,
                               oversample_params, plan_rows, uses_vector_index, vector_params)
-from quantrag.search_args import SearchArgs, parse_args
+from quantrag.search_args import SearchArgs, choose_embedder, parse_args
 
 # instruction the BGE model card suggests putting before search queries
 QUERY_PREFIX = "Represent this sentence for searching relevant passages: "
@@ -56,9 +62,19 @@ QUERY_PREFIX = "Represent this sentence for searching relevant passages: "
 Rows = Sequence[Tuple[Any, ...]]
 
 
-def to_binary(cursor: Cursor, model: SentenceTransformer, question: str) -> bytes:
-    """Embed the question and convert it once to MariaDB's binary VECTOR format."""
-    values = embed(model, [QUERY_PREFIX + question])[0]
+def question_vector(embedder: str, question: str) -> List[float]:
+    """The question's 384 numbers, with the query prefix, from the chosen embedder. Each library
+    is imported only on its own path, so the onnx path never loads PyTorch."""
+    text = QUERY_PREFIX + question
+    if embedder == "onnx":
+        from quantrag.onnx_embedding import embed_onnx, load_embedder
+        return embed_onnx(load_embedder(), [text])[0]
+    from quantrag.embedding import embed, load_model
+    return [float(x) for x in embed(load_model(), [text])[0]]
+
+
+def to_binary(cursor: Cursor, values: List[float]) -> bytes:
+    """Convert the vector once to MariaDB's binary VECTOR format."""
     cursor.execute("SELECT VEC_FromText(%s)", (to_vector_text(values),))
     row = cursor.fetchone()
     assert row is not None
@@ -153,8 +169,16 @@ def main() -> None:
                 conn.close()
                 sys.exit(2)
 
-        model = load_model()
-        vector = to_binary(cursor, model, args.question)
+        installed = importlib.util.find_spec("sentence_transformers") is not None
+        embedder = choose_embedder(args.embedder, installed)
+        try:
+            values = question_vector(embedder, args.question)
+        except ImportError as exc:
+            print(f"--embedder {embedder} needs a library that is not installed ({exc.name}). "
+                  f"Use `make search` after `make setup`, or `make search-light`.", file=sys.stderr)
+            conn.close()
+            sys.exit(2)
+        vector = to_binary(cursor, values)
         rows, sql, params = run_search(cursor, args, vector)
 
         for title, section, score, text, _chunk_id in rows:
