@@ -1,4 +1,4 @@
-"""Experiment: does a cascade delete break a vector index whatever its distance, or only with cosine?
+"""Experiment: does a cascade delete break a vector index whatever its distance, M and table size?
 
 ``make deletes`` found that passages removed by ``ON DELETE CASCADE`` stay reachable in the HNSW
 graph of our index (``M=6 DISTANCE=COSINE``): searches near them return too few rows or none. The
@@ -6,15 +6,20 @@ same bug was already reported to MariaDB as MDEV-41227 ("rows become unreachable
 vector index after ON DELETE CASCADE", confirmed, unresolved). Its reproduction says a euclidean
 index is not affected. That matters for the explanation: if a cascade skipped the server's index
 maintenance entirely (as it skips triggers), every vector index would be affected, whatever its
-distance. This experiment tests that on our corpus, holding everything else fixed.
+distance. This experiment tests that on our corpus, holding everything else fixed. The bug report's
+euclidean case also differs from ours in two other ways, an index with ``M=16`` and a table of 25
+rows, so each distance is also tried in those settings.
 
 BGE vectors have unit length, so the euclidean and the cosine ranking of the passages are the same
 and the exact top 10 is the same for both: only the index's distance differs.
 
-For each distance (cosine, euclidean) and each condition, a fresh scratch build like
-``quantrag.deletes``: ``articles_build`` and ``chunks_build`` created ``LIKE`` the real tables, the
-vector index replaced by one with ``M=6`` and that distance, a foreign key ``ON DELETE CASCADE``
-added, then filled. Conditions, on the passages of the 20 articles whose id is a multiple of 10:
+Three settings (``SETTINGS``): ``M=6`` with every passage (our index), ``M=16`` with every
+passage, and ``M=16`` with a small table, the passages of articles 8 to 10 only (46 rows, 32 left
+after the delete). For each setting, distance (cosine, euclidean) and condition, a fresh scratch
+build like ``quantrag.deletes``: ``articles_build`` and ``chunks_build`` created ``LIKE`` the real
+tables, the vector index replaced by one with that ``M`` and distance, a foreign key
+``ON DELETE CASCADE`` added, then filled. Conditions, on the passages of the articles whose id is a
+multiple of 10 (20 articles, or article 10 alone in the small table):
 
 - ``fresh``: no change, the reference for that distance;
 - ``delete_direct``: ``DELETE FROM chunks_build`` for those articles, then the articles;
@@ -23,10 +28,10 @@ added, then filled. Conditions, on the passages of the 20 articles whose id is a
 Then, at ``mhnsw_ef_search`` 20, one untimed warm-up pass and the 60 questions: recall@10 of the
 indexed top 10 against the exact top 10 of the rows that remain (``IGNORE INDEX``, same distance
 function), and how many questions got no row or fewer than 10 through the index. ``BUILDS``
-builds per distance and condition, ``RUNS`` runs. The real tables are never modified.
+builds per setting, distance and condition, ``RUNS`` runs. The real tables are never modified.
 
-Writes ``results/cascade_distance.csv`` (columns run, build, distance, condition, passages,
-recall, empty, short), or ``results/cascade_distance_<run>.csv`` with a run name.
+Writes ``results/cascade_distance.csv`` (columns run, build, m, size, distance, condition,
+passages, recall, empty, short), or ``results/cascade_distance_<run>.csv`` with a run name.
 
 Usage: .venv/bin/python -m quantrag.cascade_distance [run_name]   (or: make cascade-distance)
 """
@@ -56,33 +61,44 @@ CREATE_SQL = ["CREATE TABLE articles_build LIKE articles",
               "ALTER TABLE chunks_build DROP INDEX embedding"]
 FOREIGN_KEY_SQL = ("ALTER TABLE chunks_build ADD CONSTRAINT chunks_build_article FOREIGN KEY "
                    "(article_id) REFERENCES articles_build (article_id) ON DELETE CASCADE")
-FILL_SQL = ["INSERT INTO articles_build SELECT * FROM articles",
-            "INSERT INTO chunks_build SELECT * FROM chunks"]
+FILL_ARTICLES_SQL = "INSERT INTO articles_build SELECT * FROM articles"
+FILL_CHUNKS_SQL = "INSERT INTO chunks_build SELECT * FROM chunks WHERE article_id BETWEEN %s AND %s"
+# (first, last) article whose passages are loaded: every article, or the small table
+SIZES: Dict[str, Tuple[int, int]] = {"full": (1, 1000000), "small": (8, 10)}
+# (M, size): our index first, then the bug report's M, then its M with a small table
+SETTINGS: List[Tuple[int, str]] = [(6, "full"), (16, "full"), (16, "small")]
 DELETE_PASSAGES_SQL = "DELETE FROM chunks_build WHERE MOD(article_id, %s) = 0"
 DELETE_ARTICLES_SQL = "DELETE FROM articles_build WHERE MOD(article_id, %s) = 0"
 COUNT_SQL = "SELECT COUNT(*) FROM chunks_build"
 SET_EF_SQL = "SET SESSION mhnsw_ef_search = %s"
 
-# Per distance: the index to add, the search that can use it, and the exact search. The distance
-# function in ORDER BY must match the index's DISTANCE, or MariaDB does not use the index at all
+# The index to add, per (distance, M): DDL takes no bound parameters, so each is written out.
+ADD_INDEX_SQL: Dict[Tuple[str, int], str] = {
+    ("cosine", 6): "ALTER TABLE chunks_build ADD VECTOR INDEX embedding (embedding) M=6 DISTANCE=COSINE",
+    ("cosine", 16): "ALTER TABLE chunks_build ADD VECTOR INDEX embedding (embedding) M=16 DISTANCE=COSINE",
+    ("euclidean", 6): "ALTER TABLE chunks_build ADD VECTOR INDEX embedding (embedding) M=6 DISTANCE=EUCLIDEAN",
+    ("euclidean", 16): "ALTER TABLE chunks_build ADD VECTOR INDEX embedding (embedding) M=16 DISTANCE=EUCLIDEAN",
+}
+
+# Per distance: the search that can use the index, and the exact search. The distance function in
+# ORDER BY must match the index's DISTANCE, or MariaDB does not use the index at all
 # (tests/test_cascade_distance.py checks this).
-STATEMENTS: Dict[str, Tuple[str, str, str]] = {
+STATEMENTS: Dict[str, Tuple[str, str]] = {
     "cosine": (
-        "ALTER TABLE chunks_build ADD VECTOR INDEX embedding (embedding) M=6 DISTANCE=COSINE",
         "SELECT chunk_id FROM chunks_build ORDER BY VEC_DISTANCE_COSINE(embedding, %s) LIMIT %s",
         "SELECT chunk_id FROM chunks_build IGNORE INDEX (embedding) "
         "ORDER BY VEC_DISTANCE_COSINE(embedding, %s) LIMIT %s"),
     "euclidean": (
-        "ALTER TABLE chunks_build ADD VECTOR INDEX embedding (embedding) M=6 DISTANCE=EUCLIDEAN",
         "SELECT chunk_id FROM chunks_build ORDER BY VEC_DISTANCE_EUCLIDEAN(embedding, %s) LIMIT %s",
         "SELECT chunk_id FROM chunks_build IGNORE INDEX (embedding) "
         "ORDER BY VEC_DISTANCE_EUCLIDEAN(embedding, %s) LIMIT %s"),
 }
 
 
-def statements(distance: str) -> Tuple[str, str, str]:
-    """(add index, indexed search, exact search) for a distance; KeyError for an unknown one."""
-    return STATEMENTS[distance]
+def statements(distance: str, m: int) -> Tuple[str, str, str]:
+    """(add index, indexed search, exact search) for a distance and M; KeyError for an unknown one."""
+    indexed_sql, exact_sql = STATEMENTS[distance]
+    return ADD_INDEX_SQL[(distance, m)], indexed_sql, exact_sql
 
 
 def delete_direct(cursor: Cursor) -> None:
@@ -115,16 +131,18 @@ def score(cursor: Cursor, vectors: List[bytes], indexed_sql: str,
     return {"recall": statistics.mean(recall), "empty": empty, "short": short}
 
 
-def build_change_score(distance: str, change: Optional[Callable[[Cursor], None]],
+def build_change_score(distance: str, m: int, size: str,
+                       change: Optional[Callable[[Cursor], None]],
                        vectors: List[bytes]) -> Tuple[int, Dict[str, float]]:
-    """One fresh scratch build with the given index distance and one change applied; returns the
-    passages left and the scores."""
-    add_index_sql, indexed_sql, exact_sql = statements(distance)
+    """One fresh scratch build with the given index distance, M and table size, and one change
+    applied; returns the passages left and the scores."""
+    add_index_sql, indexed_sql, exact_sql = statements(distance, m)
     conn = connect()
     cursor = conn.cursor()
     try:
-        for sql in DROP_SQL + CREATE_SQL + [add_index_sql, FOREIGN_KEY_SQL] + FILL_SQL:
+        for sql in DROP_SQL + CREATE_SQL + [add_index_sql, FOREIGN_KEY_SQL, FILL_ARTICLES_SQL]:
             cursor.execute(sql)
+        cursor.execute(FILL_CHUNKS_SQL, SIZES[size])
         conn.commit()
         if change is not None:
             change(cursor)
@@ -161,14 +179,16 @@ def main() -> None:
     results: List[Dict[str, Any]] = []
     for run in range(1, RUNS + 1):
         for build in range(1, BUILDS + 1):
-            for distance in STATEMENTS:
-                for name, change in CONDITIONS.items():
-                    passages, scores = build_change_score(distance, change, vectors)
-                    row = {"run": run, "build": build, "distance": distance, "condition": name,
-                           "passages": passages, "recall": round(scores["recall"], 4),
-                           "empty": int(scores["empty"]), "short": int(scores["short"])}
-                    results.append(row)
-                    print(row, flush=True)
+            for m, size in SETTINGS:
+                for distance in STATEMENTS:
+                    for name, change in CONDITIONS.items():
+                        passages, scores = build_change_score(distance, m, size, change, vectors)
+                        row = {"run": run, "build": build, "m": m, "size": size,
+                               "distance": distance, "condition": name, "passages": passages,
+                               "recall": round(scores["recall"], 4),
+                               "empty": int(scores["empty"]), "short": int(scores["short"])}
+                        results.append(row)
+                        print(row, flush=True)
 
     os.makedirs("results", exist_ok=True)
     with open(out_path, "w", encoding="utf-8", newline="") as f:

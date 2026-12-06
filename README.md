@@ -203,7 +203,7 @@ ranges in [Every index build is a different graph](#4-every-index-build-is-a-dif
 into `*_repro.csv` files. They
 work on scratch copies of the tables, so your data is not changed, but the database server is
 restarted several times. On our laptop the whole run took 17 minutes, before `cascade-distance`
-and `plan-stats` were added (about 2 and 4 minutes more).
+and `plan-stats` were added (about 4 minutes each).
 
 Each experiment also has its own target:
 
@@ -228,7 +228,7 @@ Each experiment also has its own target:
 | `make restart-effect` | `results/restart_effect.csv` | recall in consecutive passes after a server restart, plain, after a wide warm-up and with the smallest cache, 2 runs (restarts the container) |
 | `make native-cost` | `results/native_cost.csv` | insert time with and without the vector index, index size, embedding vs search time, 5 runs |
 | `make deletes` | `results/deletes.csv` | recall, empty results and graph size after deletes (direct and by cascade), updates and re-inserts, 10 builds each |
-| `make cascade-distance` | `results/cascade_distance.csv` | cascade delete vs direct delete with a cosine and a euclidean index, 3 builds each, 2 runs |
+| `make cascade-distance` | `results/cascade_distance.csv` | cascade delete vs direct delete with a cosine and a euclidean index, at `M=6` and `M=16` and on a 46-passage table, 3 builds each, 2 runs |
 | `make plan-stats` | `results/plan_stats.csv` | the plans of tutorial steps 4 and 5 straight after a load, and after waiting, reading the statistics or `ANALYZE TABLE`, 3 builds each, 2 runs |
 | `make concurrency` | `results/concurrency.csv` | passages inserted while another session reads: found through the index, per isolation level, 6 builds each |
 | `make onnx-check` | `results/onnx_check.csv` | the ONNX export against sentence-transformers: question vectors, their top 10, every stored passage vector, 2 runs |
@@ -780,17 +780,32 @@ Raw data: [results/deletes.csv](results/deletes.csv).
   the vector index does. MariaDB already has a confirmed, unresolved bug report for this,
   [MDEV-41227](https://jira.mariadb.org/browse/MDEV-41227), filed by someone outside our team in
   September 2026; it lists 11.8 as affected.
-- **Not only cosine.** MDEV-41227 says a euclidean index is not affected. We tested that on our
-  corpus ([quantrag/cascade_distance.py](quantrag/cascade_distance.py), `make cascade-distance`,
-  3 builds per index in each of 2 runs, [results/cascade_distance.csv](results/cascade_distance.csv)).
-  With `DISTANCE=EUCLIDEAN` and the same `M=6`, the cascade broke the index the same way: recall@10
-  0.733 to 0.770 (0.903 to 0.948 on fresh builds), 4 questions with no row and 18 to 21 with fewer
-  than 10, in every build. The cosine index gave 0.742 to 0.772, with 4 to 6 empty. After a direct
-  delete, neither index left a question empty or short (recall 0.880 to 0.973). Why: in the server source (`sql/handler.cc`, 11.8
+- **Not only cosine, and not only our settings.** MDEV-41227 says a euclidean index is not
+  affected. Its euclidean case also differed from ours in two other ways: the index had `M=16`, and
+  the table held 25 rows. We tried each distance in three settings
+  ([quantrag/cascade_distance.py](quantrag/cascade_distance.py), `make cascade-distance`, 3 builds
+  per setting and distance in each of 2 runs,
+  [results/cascade_distance.csv](results/cascade_distance.csv)), and the cascade broke both
+  indexes in all of them:
+
+  | Setting | Fresh build, recall@10 | After the cascade | After a direct delete |
+  |---|---|---|---|
+  | `M=6`, 5,103 passages (ours), cosine | 0.923 to 0.962 | 0.737 to 0.768, 4 empty | 0.912 to 0.953, none empty |
+  | `M=6`, 5,103 passages, euclidean | 0.928 to 0.950 | 0.732 to 0.762, 4 to 5 empty | 0.923 to 0.942, none empty |
+  | `M=16`, 5,103 passages, cosine | 0.980 to 0.995 | 0.775 to 0.787, 4 empty | 0.980 to 0.995, none empty |
+  | `M=16`, 5,103 passages, euclidean | 0.977 to 0.997 | 0.770 to 0.787, 4 empty | 0.977 to 0.993, none empty |
+  | `M=16`, 46 passages (articles 8 to 10), cosine | 1.000 | 0.318, 14 empty | 0.998 to 1.000, none empty |
+  | `M=16`, 46 passages, euclidean | 1.000 | 0.318, 14 empty | 0.998, none empty |
+
+  "Empty" counts the 60 questions that got no row from the index. In the small table, 32 passages
+  remain after the delete, and the index returned fewer than 10 for 55 questions. So neither the
+  larger `M` nor the small table explains the report's euclidean result; we have not found what
+  does.
+  Why: in the server source (`sql/handler.cc`, 11.8
   branch), the vector index is updated from `handler::ha_delete_row` (`hlindexes_on_delete`), the
   call a `DELETE` statement goes through. Triggers are known not to fire on cascades because InnoDB
   performs them inside the storage engine; our explanation is that cascades skip the vector
-  index for the same reason. Both distances failing fits it; we have not read InnoDB's cascade
+  index for the same reason. Every distance and setting failing fits it; we have not read InnoDB's cascade
   code, so it is not proven.
 - **Deleting does not give the space back.** The graph's tablespace stays at 13.6 MB after a tenth
   of the passages are deleted; only rebuilding the index shrinks it, and updating vectors can grow
@@ -850,8 +865,8 @@ The effect of the first two on search quality is not measured yet.
    All read the questions loaded by `make questions`. `make reproduce` reruns the eight short ones
    (about a minute and a half); `make reproduce-all` adds the eight long ones (`builds`, `m-sweep`,
    `deletes`, `cascade-distance`, `plan-stats`, `concurrency`, `mechanisms`, `restart-effect`; 17
-   minutes on our laptop before `cascade-distance` and `plan-stats` were added, which take about 2
-   and 4 more). Neither
+   minutes on our laptop before `cascade-distance` and `plan-stats` were added, which take about 4
+   minutes each). Neither
    runs `onnx-check`, which installs onnxruntime and downloads the model's ONNX export first.
 5. Every query vector is converted to MariaDB's binary format once, before timing. Each timed pass
    follows an untimed warm-up pass; times are medians; every experiment ran at least twice, and a

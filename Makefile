@@ -142,7 +142,8 @@ native-cost: db $(VENV)
 deletes: db $(VENV)
 	$(PY) -m quantrag.deletes $(NAME)
 
-# Cascade delete with a cosine and with a euclidean vector index, scratch builds:
+# Cascade delete with a cosine and a euclidean vector index, at M=6 and M=16 and on a small table,
+# scratch builds:
 # results/cascade_distance[_$(NAME)].csv
 cascade-distance: db $(VENV)
 	$(PY) -m quantrag.cascade_distance $(NAME)
