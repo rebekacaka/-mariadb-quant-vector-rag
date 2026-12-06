@@ -1019,20 +1019,33 @@ Not measured, from building the project:
 
 ## Limitations
 
-- 60 questions, 12 per category: one question moves a category score by 0.083.
-- The article labels in [data_quant/questions.csv](data_quant/questions.csv) were reviewed row by
-  row against the corpus by Ernisa Hasanaj, who did not write them. All 60 were kept unchanged
-  (`review` is `ok` on every row); the reason for each is in the `note` column. The reviewer is on
-  the team, so this is not an outside check.
-- Some questions contain the title of the correct article, which makes them easier.
-- One corpus, one machine, one embedding model. The project's own index is `M=6`; `M=16` and `M=32`
-  were measured only on scratch builds.
-- Index-dependent numbers come from one index build each; section 4 gives the spread across builds.
-- Cosine distance only says which passages are closest, not whether they answer the question.
-- Chunks over 512 tokens are only partly embedded.
-- Setup has been run on one Linux machine, in our working copy and in one fresh clone under a new
-  user account ([fresh-clone check](checks/fresh-clone-2026-12-06.md)). The two builds got different
-  plans for a filtered search (tutorial step 4), and we have not found why.
+We only have 60 questions, 12 in each category, so one question changes a category's score by
+0.083. Differences of a few points between categories can be chance.
+
+Ernisa Hasanaj went through the article labels in
+[data_quant/questions.csv](data_quant/questions.csv) one row at a time and compared each with the
+corpus. She did not write the questions. She kept all 60 (`review` is `ok` on every row) and wrote
+her reasons in the `note` column. She is on our team, though, so nobody from outside has checked
+the labels.
+
+Some questions mention the title of the article they are looking for, and those are easier for
+the search.
+
+We measured everything on one corpus, with one embedding model, on one laptop. Our own index uses
+`M=6`. We tried `M=16` and `M=32` only on scratch copies of the table.
+
+Recall and the hit rates depend on the index, and each figure comes from a single index build.
+Section 4 shows how much they change from one build to the next.
+
+A small cosine distance means a passage is close to the question. It does not mean the passage
+answers it.
+
+Passages longer than 512 tokens are cut off by the model, so only their beginning is embedded.
+
+Setup has only been run on Linux, on one machine: once in our working copy and once from a fresh
+clone under a new user account ([fresh-clone check](checks/fresh-clone-2026-12-06.md)). The two
+databases chose different query plans for the filtered search in tutorial step 4, and we have not
+worked out why.
 
 ## Team
 
