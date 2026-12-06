@@ -468,14 +468,14 @@ the results file it comes from.
 
 | Decision | Choice | Why | Cost, and evidence |
 |---|---|---|---|
-| Chunk size | At most about 200 words, whole paragraphs packed greedily, never across a section | Fits the model's 512-token window with room for the `Title > Section` prefix; a chunk is a unit the article's author wrote | Answers that span two chunks are split. 22.5% of chunks are under 80 words ([results/filters.csv](results/filters.csv), `word_count >= 80` admits 77.5%). Other sizes were not compared |
-| Overlap | None | Chunks follow section and paragraph boundaries, so there is no arbitrary cut to bridge; overlap would also put near-duplicate passages into the same top 5 | A sentence that depends on the previous paragraph loses that context. Not measured |
-| Title prefix | Every chunk starts with `Title > Section` | Short passages ("Definition") are otherwise unsearchable; the prefix ties them to their topic | The prefix words count toward the 200 |
-| Embedding model | `BAAI/bge-small-en-v1.5`, 384 dimensions, normalised, with its query instruction | Runs on a laptop CPU with no API key, so anyone can reproduce the corpus vectors; small vectors keep the index small | A lower quality ceiling than larger models; no other model was compared. Embedding one question takes 11.7 ms on our CPU ([results/native_cost.csv](results/native_cost.csv)) |
-| Distance | Cosine (`DISTANCE=COSINE`) | The model is trained with cosine similarity and its vectors are normalised; the index must be built for the same function the queries use | None found |
-| `M` | 6 (MariaDB's default) in our schema; **16 recommended** for a new deployment | We started from the default to measure rather than copy a value tuned on another corpus. The `M` sweep below then showed `M=16` reaching recall@10 0.99 at the default `ef_search` | `M=16` makes inserts 2.6 times slower. We kept 6 because changing it now would rebuild the index every other result here was measured on |
-| `mhnsw_ef_search` | 20 (the default) for all measurements | With `M=6`, 40 raises recall and narrows the spread between builds for well under 1 ms (first table below); with `M=16`, 20 is already enough | We kept 20 so all experiments share one setting |
-| Filtered search | Filter in the same statement (`--strategy auto`) | Measured best of three strategies (section 2 of What we found) | About 2 ms slower than taking the 100 nearest and then filtering (1.6 to 2.6 ms over both runs), which loses neighbours |
+| Chunk size | At most about 200 words: whole paragraphs, never across a section | Fits the model's 512-token window with the `Title > Section` prefix; keeps the author's own units | Answers that span two chunks are split; 22.5% of chunks are under 80 words ([results/filters.csv](results/filters.csv)). Other sizes not compared |
+| Overlap | None | Chunks end at paragraph boundaries, so there is no arbitrary cut to bridge; overlap would fill the top 5 with near-duplicates | A sentence loses the previous paragraph's context. Not measured |
+| Title prefix | `Title > Section` before every chunk | Ties short passages ("Definition") to their topic | The prefix words count toward the 200 |
+| Embedding model | `BAAI/bge-small-en-v1.5`, 384 dimensions, normalised, with its query instruction | Runs on a laptop CPU with no API key; small vectors keep the index small | A lower quality ceiling than larger models, none compared. 11.7 ms to embed a question ([results/native_cost.csv](results/native_cost.csv)) |
+| Distance | Cosine (`DISTANCE=COSINE`) | The model is trained for cosine; the index must use the queries' function | None found |
+| `M` | 6 (the default) in our schema; **16 recommended** for a new deployment | Measure the default before copying a value tuned elsewhere; the `M` sweep below shows `M=16` at recall@10 0.99 with the default `ef_search` | `M=16` makes inserts 2.6 times slower. We kept 6: changing it would rebuild the index every result here was measured on |
+| `mhnsw_ef_search` | 20 (the default) everywhere | One setting for every experiment; with `M=16`, 20 is already enough | With `M=6`, 40 would raise recall and narrow the spread between builds for well under 1 ms (table below) |
+| Filtered search | Filter in the same statement (`--strategy auto`) | Best of the three strategies measured (section 2 of What we found) | 1.6 to 2.6 ms slower than taking the 100 nearest and then filtering, which loses neighbours |
 
 `mhnsw_ef_search` sweep ([quantrag/sweep.py](quantrag/sweep.py), `make sweep`, 5 runs on the
 build made at ingest; range over the runs) and the build spread at the same settings ([quantrag/builds.py](quantrag/builds.py)):
@@ -730,12 +730,11 @@ identical recall): recall@10 against the exact scan for the 60 questions.
 
 - Both plans show `key = embedding`, but the join took a median of about 2.8 ms at every setting
   against about 0.2 ms for `chunks` alone ([results/join_path.csv](results/join_path.csv)).
-- Why, measured with `ANALYZE` ([quantrag/mechanisms.py](quantrag/mechanisms.py),
-  `make mechanisms`, 2 runs, [results/mechanisms.csv](results/mechanisms.csv)): both shapes read
-  only 10 rows from `chunks`, so the extra time is spent in the graph search before the first row.
-  The join took 2.15 to 2.30 ms at every `ef_search` from 20 to 10,000; the single-table form
-  reached the same time only with `ef_search` at the size of the table or above (2.1 to 2.2 ms at
-  5,103 and 10,000; 1.9 ms at 4,000). So the joined search is as wide as the table.
+- Why (`ANALYZE`, [quantrag/mechanisms.py](quantrag/mechanisms.py), `make mechanisms`, 2 runs,
+  [results/mechanisms.csv](results/mechanisms.csv)): both shapes read only 10 rows from `chunks`,
+  so the extra time is in the graph search. The join took 2.15 to 2.30 ms at every `ef_search` from
+  20 to 10,000; the single-table form took as long only near the table's size (1.9 ms at 4,000;
+  2.1 to 2.2 ms at 5,103 and 10,000). The joined search is as wide as the table.
 - A join is not the cheap way to an exact answer: the single-table form is already exact at
   `ef_search` 1,000 (0.8 ms).
 - The same path is why filtered search in one statement (section 2) loses nothing.
