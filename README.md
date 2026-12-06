@@ -657,9 +657,13 @@ Raw data: [results/builds.csv](results/builds.csv).
 - Whether the correct *article* is found (hit@5) moves much less than recall: most missed neighbours
   are other passages of articles already in the top 5.
 
-**The same build also answers differently depending on what is in the server's cache.** MariaDB
-keeps the HNSW graph in an in-memory cache of at most `mhnsw_max_cache_size` bytes (16 MiB by
-default). Right after a restart, the first pass over the 60 questions found fewer true neighbours
+**The same build also answers differently depending on what is in the server's cache.** In
+practice: after a restart, run one wide warm-up pass of queries before measuring or serving, and
+keep `mhnsw_max_cache_size` (16 MiB by default) above the size of the index
+([Where MariaDB is the worse home](#where-mariadb-is-the-worse-home) measures 13.6 MB for ours).
+
+The evidence: MariaDB keeps the HNSW graph in an in-memory cache of at most `mhnsw_max_cache_size`
+bytes. Right after a restart, the first pass over the 60 questions found fewer true neighbours
 than the passes after it. An experiment ([quantrag/restart_effect.py](quantrag/restart_effect.py),
 `make restart-effect`) starts each condition from `docker compose restart db` and runs 4 passes at
 `mhnsw_ef_search` 10. We wrote down beforehand what a cache effect would look like: a lower first
@@ -674,10 +678,7 @@ pass, no drop after a wide warm-up, and lower recall throughout with a small cac
 recall@10 against the exact top 10, run 1 / run 2. Raw data:
 [results/restart_effect.csv](results/restart_effect.csv). All three predictions held in both runs,
 so the evidence supports the cache as the cause of the restart effect. How the cache changes the
-search is a question for the server source, which we have not read. In practice: after a restart,
-run a wide warm-up query pass before measuring or serving, and keep `mhnsw_max_cache_size` above
-the size of the index (section [Where MariaDB is the worse home](#where-mariadb-is-the-worse-home)
-measures 13.6 MB for ours).
+search is a question for the server source, which we have not read.
 
 ### 5. Query traps
 
@@ -702,30 +703,35 @@ rounding for display in the select list is fine, but an alias of a rounded value
 `ORDER BY` is the rounded value (tutorial step 4). Our first notes blamed the join; isolating the
 cases showed it was the rounding.
 
-**A join that sorts by distance takes a slower path that is exact.** An experiment
-([quantrag/join_path.py](quantrag/join_path.py), `make join-path`, 2 runs with identical recall):
-recall@10 against the exact scan for the 60 questions.
+**A join that sorts by distance takes a slower path that is exact.** In short: when `chunks` is
+joined to another table in the same `ORDER BY ... LIMIT`, MariaDB searches the whole HNSW graph,
+so the answer is exact, `mhnsw_ef_search` has no effect, and each search costs about 2.5 ms more.
+Put the vector search in a derived table (tutorial step 2) to keep the fast approximate path.
+
+An experiment ([quantrag/join_path.py](quantrag/join_path.py), `make join-path`, 2 runs with
+identical recall): recall@10 against the exact scan for the 60 questions.
 
 | `mhnsw_ef_search` | 1 | 5 | 10 | 20 | 40 |
 |---|---|---|---|---|---|
 | `chunks` only, `ORDER BY` distance `LIMIT 10` | 0.948 | 0.948 | 0.948 | 0.978 | 0.987 |
 | `chunks JOIN articles`, same `ORDER BY ... LIMIT 10` | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
 
-Both plans show `key = embedding`, but the join took a median of about 2.8 ms at every setting
-against about 0.2 ms for `chunks` alone ([results/join_path.csv](results/join_path.csv)).
-`mhnsw_ef_search` governs only the single-table form. Why, measured with `ANALYZE`
-([quantrag/mechanisms.py](quantrag/mechanisms.py), `make mechanisms`, 2 runs,
-[results/mechanisms.csv](results/mechanisms.csv)): both shapes read only 10 rows from `chunks`, so
-the extra time is spent in the graph search before the first row. The join took 2.15 to 2.30 ms at
-every `ef_search` from 20 to 10,000; the single-table form reached the same time only with
-`ef_search` at the size of the table or above (2.1 to 2.2 ms at 5,103 and 10,000; 1.9 ms at 4,000).
-So when `chunks` is joined, the graph search is as wide as the table, which is why it is exact. The
-single-table form is already exact at `ef_search` 1,000 (0.8 ms), so a join is not the cheap way to
-an exact answer. The derived-table form (step 2, `VECTOR_SQL`) keeps the fast, approximate path; the
-join form trades about 2.5 ms for exact results, which is also why filtered search in one statement
-(section 2) loses nothing.
+- Both plans show `key = embedding`, but the join took a median of about 2.8 ms at every setting
+  against about 0.2 ms for `chunks` alone ([results/join_path.csv](results/join_path.csv)).
+- Why, measured with `ANALYZE` ([quantrag/mechanisms.py](quantrag/mechanisms.py),
+  `make mechanisms`, 2 runs, [results/mechanisms.csv](results/mechanisms.csv)): both shapes read
+  only 10 rows from `chunks`, so the extra time is spent in the graph search before the first row.
+  The join took 2.15 to 2.30 ms at every `ef_search` from 20 to 10,000; the single-table form
+  reached the same time only with `ef_search` at the size of the table or above (2.1 to 2.2 ms at
+  5,103 and 10,000; 1.9 ms at 4,000). So the joined search is as wide as the table.
+- A join is not the cheap way to an exact answer: the single-table form is already exact at
+  `ef_search` 1,000 (0.8 ms).
+- The same path is why filtered search in one statement (section 2) loses nothing.
 
 **Converting the query vector inside `ORDER BY` made the exact search about 100 times slower.**
+In short: `VEC_FromText` in the statement is evaluated again for every row compared, so convert the
+vector once and bind the bytes, as every timed statement in this project does.
+
 With `VEC_FromText(?)` in the statement, the exact search took a median of 656 and 658 ms in two
 runs; binding a vector converted once beforehand took 6.7 ms (`make traps`, 10 questions,
 [results/traps.csv](results/traps.csv)). The index search barely notices (0.82 to 0.88 ms against
@@ -733,8 +739,7 @@ runs; binding a vector converted once beforehand took 6.7 ms (`make traps`, 10 q
 compared (`make mechanisms`, 2 runs, 10 questions,
 [results/mechanisms.csv](results/mechanisms.csv)): one `VEC_FromText` of a question vector took 94
 to 112 µs, measured alone with `BENCHMARK(1000, ...)`, and the exact scan over the first N rows
-took 95 to 110 µs per row more with the text than with bytes, for every N from 500 to 5,103. Every
-timed statement in this project therefore binds a vector converted once.
+took 95 to 110 µs per row more with the text than with bytes, for every N from 500 to 5,103.
 
 ### 6. One passage per article finds two more answers, not significantly
 
