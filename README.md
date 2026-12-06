@@ -963,8 +963,7 @@ Each part has one person accountable for it:
 - **Rebeka Caka**: the corpus and its chunking, the schema, ingest and search, the filters and
   article links, the experiments and their make targets, the tests and CI.
 - **Ernisa Hasanaj**: the SQL tutorial ([sql/examples.sql](sql/examples.sql)), the charts in
-  [img/](img/), the review of the 60 question labels, the fresh-clone check and the final read of
-  this README.
+  [img/](img/), the review of the 60 question labels and the final read of this README.
 
 ## Licence
 
