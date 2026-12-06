@@ -188,10 +188,12 @@ you can compare them without overwriting anything. Index-dependent numbers (reca
 will differ a little from ours, because your index is a different build: expect them inside the
 ranges in [Every index build is a different graph](#4-every-index-build-is-a-different-graph).
 
-`make reproduce-all` runs the same, plus the six longer experiments (`builds`, `m-sweep`,
-`deletes`, `concurrency`, `mechanisms`, `restart-effect`), also into `*_repro.csv` files. They
+`make reproduce-all` runs the same, plus the seven longer experiments (`builds`, `m-sweep`,
+`deletes`, `cascade-distance`, `concurrency`, `mechanisms`, `restart-effect`), also into
+`*_repro.csv` files. They
 work on scratch copies of the tables, so your data is not changed, but the database server is
-restarted several times. On our laptop the whole run took 17 minutes.
+restarted several times. On our laptop the whole run took 17 minutes, before `cascade-distance`
+was added (about 2 minutes more).
 
 Each experiment also has its own target:
 
@@ -216,6 +218,7 @@ Each experiment also has its own target:
 | `make restart-effect` | `results/restart_effect.csv` | recall in consecutive passes after a server restart, plain, after a wide warm-up and with the smallest cache, 2 runs (restarts the container) |
 | `make native-cost` | `results/native_cost.csv` | insert time with and without the vector index, index size, embedding vs search time, 2 runs |
 | `make deletes` | `results/deletes.csv` | recall, empty results and graph size after deletes (direct and by cascade), updates and re-inserts, 10 builds each |
+| `make cascade-distance` | `results/cascade_distance.csv` | cascade delete vs direct delete with a cosine and a euclidean index, 3 builds each, 2 runs |
 | `make concurrency` | `results/concurrency.csv` | passages inserted while another session reads: found through the index, per isolation level, 6 builds each |
 | `make onnx-check` | `results/onnx_check.csv` | the ONNX export against sentence-transformers: question vectors, their top 10, every stored passage vector, 2 runs |
 | `make mechanisms` | `results/mechanisms.csv` | why the join is exact (`ANALYZE` across `mhnsw_ef_search`) and why `VEC_FromText` in `ORDER BY` is slow (cost per row scanned), 2 runs |
@@ -345,9 +348,9 @@ URL) across 5,103 chunk rows and keeps article-level deduplication (UNIQUE on ti
 `questions` uses `ON DELETE RESTRICT` so deleting or re-ingesting an article never accidentally
 wipes evaluation ground truth, and `SET NULL` for the optional rival. `article_links` uses
 `ON DELETE CASCADE`: a link means nothing without both articles. `chunks` started with a cascade too,
-since passages have no meaning without their article, and now uses `RESTRICT`: InnoDB carries out a
-cascade below the server layer that maintains the vector index, which then keeps entries for rows
-that no longer exist and returns too few rows near them, or none
+since passages have no meaning without their article, and now uses `RESTRICT`: after a cascade the
+vector index keeps entries for rows that no longer exist and returns too few rows near them, or
+none, a known MariaDB bug ([MDEV-41227](https://jira.mariadb.org/browse/MDEV-41227))
 ([section 7 of What we found](#7-deletes-updates-and-other-sessions)). To delete an article, delete
 its passages first (`DELETE FROM chunks WHERE article_id = ?`), then the article; the database
 refuses the other order. We changed the live table in place
@@ -605,8 +608,18 @@ pass, no drop after a wide warm-up, and lower recall throughout with a small cac
 
 recall@10 against the exact top 10, run 1 / run 2. Raw data:
 [results/restart_effect.csv](results/restart_effect.csv). All three predictions held in both runs,
-so the evidence supports the cache as the cause of the restart effect. How the cache changes the
-search is a question for the server source, which we have not read.
+so the evidence supports the cache as the cause of the restart effect.
+
+How the cache could change recall, from reading `sql/vector_mhnsw.cc` (11.8 branch); this is our
+reading of the code, not a measurement. The graph is loaded into the cache node by node, as
+searches reach it. When the cache grows past `mhnsw_max_cache_size`, it is dropped whole, not
+trimmed (`if (root_size(&root) > mhnsw_max_cache_size) reset(share);`). And the cache keeps two
+values learned from earlier searches, `diameter` and `ef_power`, which only ever grow and which the
+search uses to decide when to stop. A restart starts with nothing learned; one wide search at
+ef 160 teaches the cache at once; and a 1 MiB cache, smaller than our graph, is dropped again and
+again, so it keeps forgetting. That matches all three rows of the table. The vectors themselves are
+the same bytes in the cache as in the table, so which nodes happen to be loaded should not change
+a distance.
 
 ### 5. Query traps
 
@@ -719,10 +732,21 @@ Raw data: [results/deletes.csv](results/deletes.csv).
 - **A cascade does not.** The passages are gone from the table, but the graph still holds them;
   searches near them return too few rows or none, without an error or a warning, and a wider
   `mhnsw_ef_search` does not help. `ALTER TABLE ... FORCE` does not repair it; dropping and adding
-  the vector index does. Triggers are known not to fire
-  on cascades because InnoDB performs them below the server layer; we think the vector index, kept
-  at the server layer, is passed over for the same reason, but have not confirmed this in the server
-  source. The vector pages of the MariaDB documentation that we read do not mention it.
+  the vector index does. MariaDB already has a confirmed, unresolved bug report for this,
+  [MDEV-41227](https://jira.mariadb.org/browse/MDEV-41227), filed by someone outside our team in
+  September 2026; it lists 11.8 as affected.
+- **Not only cosine.** MDEV-41227 says a euclidean index is not affected. We tested that on our
+  corpus ([quantrag/cascade_distance.py](quantrag/cascade_distance.py), `make cascade-distance`,
+  3 builds per index in each of 2 runs, [results/cascade_distance.csv](results/cascade_distance.csv)).
+  With `DISTANCE=EUCLIDEAN` and the same `M=6`, the cascade broke the index the same way: recall@10
+  0.733 to 0.770 (0.903 to 0.948 on fresh builds), 4 questions with no row and 18 to 21 with fewer
+  than 10, in every build. The cosine index gave 0.742 to 0.772, with 4 to 6 empty. After a direct
+  delete, neither index left a question empty or short (recall 0.880 to 0.973). Why: in the server source (`sql/handler.cc`, 11.8
+  branch), the vector index is updated from `handler::ha_delete_row` (`hlindexes_on_delete`), the
+  call a `DELETE` statement goes through. Triggers are known not to fire on cascades because InnoDB
+  performs them inside the storage engine; our explanation is that cascades skip the vector
+  index for the same reason. Both distances failing fits it; we have not read InnoDB's cascade
+  code, so it is not proven.
 - **Deleting does not give the space back.** The graph's tablespace stays at 13.6 MB after a tenth
   of the passages are deleted; only rebuilding the index shrinks it, and updating vectors can grow
   it.
@@ -769,15 +793,17 @@ The effect of the first two on search quality is not measured yet.
    other values of `M`; `make diversity` ([quantrag/diversity.py](quantrag/diversity.py)) compares
    the diverse mode with the plain top 5; `make native-cost`
    ([quantrag/native_cost.py](quantrag/native_cost.py)) measures what the index costs; `make deletes`
-   ([quantrag/deletes.py](quantrag/deletes.py)) and `make concurrency`
+   ([quantrag/deletes.py](quantrag/deletes.py)), `make cascade-distance`
+   ([quantrag/cascade_distance.py](quantrag/cascade_distance.py)) and `make concurrency`
    ([quantrag/concurrency.py](quantrag/concurrency.py)) change the passages of scratch builds;
    `make mechanisms` ([quantrag/mechanisms.py](quantrag/mechanisms.py)) tests two explanations with
    `ANALYZE` and `BENCHMARK`; `make restart-effect`
    ([quantrag/restart_effect.py](quantrag/restart_effect.py)) restarts the server between passes;
    `make onnx-check` ([quantrag/onnx_check.py](quantrag/onnx_check.py)) compares the two embedders.
    All read the questions loaded by `make questions`. `make reproduce` reruns the eight short ones
-   (about a minute and a half); `make reproduce-all` adds the six long ones (`builds`, `m-sweep`,
-   `deletes`, `concurrency`, `mechanisms`, `restart-effect`; 17 minutes on our laptop). Neither
+   (about a minute and a half); `make reproduce-all` adds the seven long ones (`builds`, `m-sweep`,
+   `deletes`, `cascade-distance`, `concurrency`, `mechanisms`, `restart-effect`; 17 minutes on our
+   laptop before `cascade-distance` was added, which takes about 2 more). Neither
    runs `onnx-check`, which installs onnxruntime and downloads the model's ONNX export first.
 5. Every query vector is converted to MariaDB's binary format once, before timing. Each timed pass
    follows an untimed warm-up pass; times are medians; every experiment ran at least twice, and a
@@ -826,8 +852,9 @@ Raw data: [results/native_cost.csv](results/native_cost.csv).
 - **Results depend on the build** (section 4 of What we found), and adding an ordinary B-tree index
   rebuilt the table and changed them.
 - **Foreign-key cascades bypass the vector index**, and nothing reports it: no error, no warning,
-  only fewer rows or none ([section 7](#7-deletes-updates-and-other-sessions)). Rebuilding the index
-  repairs it. Deleting rows also does not shrink the graph's tablespace.
+  only fewer rows or none ([section 7](#7-deletes-updates-and-other-sessions)). On our corpus this
+  happens with a euclidean index too, not only with cosine as the bug report
+  ([MDEV-41227](https://jira.mariadb.org/browse/MDEV-41227)) says. Rebuilding the index repairs it. Deleting rows also does not shrink the graph's tablespace.
 - **`FULLTEXT` cannot see short acronyms.** Words shorter than `innodb_ft_min_token_size` (3) are not
   indexed: `MATCH ... AGAINST ('IV')` finds 0 passages although the text contains "IV"
   ([tutorial step 9](TUTORIAL.md#9-a-limit-of-the-keyword-side), [results/examples.txt](results/examples.txt)). The

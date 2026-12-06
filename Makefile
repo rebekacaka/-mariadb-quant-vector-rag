@@ -170,12 +170,13 @@ reproduce: questions
 	$(PY) -m quantrag.traps $(REPRO)
 	$(PY) -m quantrag.native_cost $(REPRO)
 
-# Everything `reproduce` runs, plus the six long experiments (scratch builds and server restarts),
+# Everything `reproduce` runs, plus the seven long experiments (scratch builds and server restarts),
 # also into *_$(REPRO) files: your quantrag tables are not changed, but the server is restarted.
 reproduce-all: reproduce
 	$(PY) -m quantrag.builds $(REPRO)
 	$(PY) -m quantrag.m_sweep $(REPRO)
 	$(PY) -m quantrag.deletes $(REPRO)
+	$(PY) -m quantrag.cascade_distance $(REPRO)
 	$(PY) -m quantrag.concurrency $(REPRO)
 	$(PY) -m quantrag.mechanisms $(REPRO)
 	$(PY) -m quantrag.restart_effect $(REPRO)
