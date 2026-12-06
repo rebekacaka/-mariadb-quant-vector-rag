@@ -168,9 +168,9 @@ Each experiment also has its own target:
 | `make search-light Q="..."` | nothing | the search with `--embedder onnx`, in `.venv-sql`, without PyTorch |
 | `make user` | application user `quantrag` | creates it, or resets its password and rights |
 | `make questions` | `questions` table | loads `data_quant/questions.csv` |
-| `make eval NAME=run5` | `results/run5.csv` | recall@10 against an exact scan, hit@1, hit@5, latency |
-| `make atlas NAME=run3` | `results/atlas_run3.csv` | found / confused / missed, vector vs hybrid |
-| `make sweep NAME=b` | `results/sweep_b.csv` | recall and latency for `mhnsw_ef_search` 10 to 160, 5 runs |
+| `make eval NAME=run4` | `results/run4.csv` | recall@10 against an exact scan, hit@1, hit@5, latency |
+| `make atlas NAME=run2` | `results/atlas_run2.csv` | found / confused / missed, vector vs hybrid |
+| `make sweep NAME=a` | `results/sweep_a.csv` | recall and latency for `mhnsw_ef_search` 10 to 160, 5 runs |
 | `make filters` | `results/filters.csv`, `results/filters_plans.csv` | filtered search: recall, short results and time per strategy and filter, 2 runs, plus query plans |
 | `make join-path` | `results/join_path.csv` | chunks-only vs join statement on the same index, across `mhnsw_ef_search`, 2 runs |
 | `make examples` | `results/examples.txt` | the SQL tutorial below, run as one script |
@@ -488,8 +488,13 @@ build made at ingest; range over the runs) and the build spread at the same sett
 | 80 | 0.980 | 0.49 to 1.05 | - |
 | 160 | 0.993 | 0.64 to 1.42 | - |
 
-Raw data: [results/sweep.csv](results/sweep.csv), [results/builds.csv](results/builds.csv). The
-lower values at ef 10 and 20 come from the first run in the session; later runs gave the upper ones.
+Raw data: [results/sweep.csv](results/sweep.csv), from a session that began with
+`docker compose restart db`, and [results/builds.csv](results/builds.csv). The lower values at ef 10
+and 20 come from the first run in the session; later runs gave the upper ones. The same sweep ran in
+two more sessions: [results/sweep_a.csv](results/sweep_a.csv), the first session, has the same low
+first run, and [results/sweep_b_warm.csv](results/sweep_b_warm.csv), with no restart before it, gives
+0.870 and 0.915 from its first run on. That contrast is how the cache effect in
+[Every index build is a different graph](#4-every-index-build-is-a-different-graph) was first seen.
 
 ![Recall@10 rises from 0.86 at ef 10 to 0.99 at ef 160 while the median query time stays between 0.3 and 1.4 ms](img/ef_sweep.png)
 

@@ -3,7 +3,7 @@
 MariaDB keeps the HNSW graph of a vector index in an in-memory cache of at most
 ``mhnsw_max_cache_size`` bytes (16 MiB by default; our index is 13.6 MB on disk). Earlier we saw
 recall@10 at ``mhnsw_ef_search`` 10 drop from 0.870 to 0.828 in the first pass after a restart
-(``results/sweep_c_restart.csv``: run 1 against runs 2 to 5). If
+(``results/sweep.csv``: run 1 against runs 2 to 5). If
 the cache causes it, how the cache was filled should change recall, which a search engine should
 not do. Three conditions, each starting from a fresh ``docker compose restart db``:
 
