@@ -37,7 +37,8 @@ EXPLAIN SELECT chunk_id, VEC_DISTANCE_COSINE(embedding, @q) AS distance
 FROM chunks ORDER BY distance LIMIT 5;
 
 
--- Step 4. A join keeps the index ...
+-- Step 4. A join can keep the index (key = embedding on our build; on a fresh clone the optimizer
+-- read `articles` first and computed every distance exactly, the same rows: README step 4) ...
 EXPLAIN SELECT a.title, VEC_DISTANCE_COSINE(c.embedding, @q) AS distance
 FROM chunks c JOIN articles a ON a.article_id = c.article_id
 ORDER BY distance LIMIT 5;
@@ -55,8 +56,9 @@ FROM chunks c JOIN articles a ON a.article_id = c.article_id
 WHERE a.category = 'risk'
 ORDER BY VEC_DISTANCE_COSINE(c.embedding, @q) LIMIT 5;
 
--- ANALYZE runs it and shows what was read: c is read through the vector index (key = embedding)
--- in distance order, and r_rows says how many index entries were read before 5 rows passed.
+-- ANALYZE runs it and shows what was read. On our build c is read through the vector index
+-- (key = embedding) in distance order, and r_rows says how many index entries were read before 5
+-- rows passed; on a fresh clone the optimizer read the `risk` articles first, an exact search.
 ANALYZE SELECT a.title, c.section, ROUND(VEC_DISTANCE_COSINE(c.embedding, @q), 3) AS dist
 FROM chunks c JOIN articles a ON a.article_id = c.article_id
 WHERE a.category = 'risk'

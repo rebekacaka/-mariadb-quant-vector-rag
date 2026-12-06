@@ -26,7 +26,7 @@ Three ways in, the lightest first. Requirements are in [Setup](#setup).
 - [Headline results](#headline-results)
 - [Ask one question](#ask-one-question)
 - [Setup](#setup)
-- [Learn vector search in MariaDB](#learn-vector-search-in-mariadb): [Look at a stored vector](#1-look-at-a-stored-vector); [Find the nearest passages](#2-find-the-nearest-passages); [Check that the index is used](#3-check-that-the-index-is-used); [A join keeps the index; rounding the sort key does not](#4-a-join-keeps-the-index-rounding-the-sort-key-does-not); [Combine meaning with an ordinary filter](#5-combine-meaning-with-an-ordinary-filter); [Filter after the search, and lose everything](#6-filter-after-the-search-and-lose-everything); [Two indexes, one choice](#7-two-indexes-one-choice); [Meaning and keywords in one statement](#8-meaning-and-keywords-in-one-statement)
+- [Learn vector search in MariaDB](#learn-vector-search-in-mariadb): [Look at a stored vector](#1-look-at-a-stored-vector); [Find the nearest passages](#2-find-the-nearest-passages); [Check that the index is used](#3-check-that-the-index-is-used); [A join can keep the index; rounding the sort key does not](#4-a-join-can-keep-the-index-rounding-the-sort-key-does-not); [Combine meaning with an ordinary filter](#5-combine-meaning-with-an-ordinary-filter); [Filter after the search, and lose everything](#6-filter-after-the-search-and-lose-everything); [Two indexes, one choice](#7-two-indexes-one-choice); [Meaning and keywords in one statement](#8-meaning-and-keywords-in-one-statement)
 - [How it works](#how-it-works)
 - [Data model](#data-model)
 - [Design decisions](#design-decisions)
@@ -41,16 +41,19 @@ Three ways in, the lightest first. Requirements are in [Setup](#setup).
 ## Headline results
 
 - **A filter in the same statement lost no recall in our runs.** With `WHERE a.category = ?`,
-  `c.word_count >= ?` or an `EXISTS` on the link table in the vector query, MariaDB reads the HNSW
-  index in distance order and drops rejected rows until `LIMIT` rows pass. For 13 filters admitting
-  3% to 93% of the passages, its top 5 matched an exact scan for all 60 questions
-  (recall@5 = 1.000). The usual workaround, "take the N nearest, then filter", lost up to 88% of the
-  true top 5. ([filtered search](#2-filtered-search-in-one-statement))
+  `c.word_count >= ?` or an `EXISTS` on the link table in the vector query, MariaDB read the HNSW
+  index in distance order on our build and dropped rejected rows until `LIMIT` rows passed. For 13
+  filters admitting 3% to 93% of the passages, its top 5 matched an exact scan for all 60 questions
+  (recall@5 = 1.000). On a fresh clone the optimizer chose the other safe plan for the same
+  statement, an exact search over the rows the filter admits
+  ([tutorial step 4](#4-a-join-can-keep-the-index-rounding-the-sort-key-does-not)). The usual
+  workaround, "take the N nearest, then filter", lost up to 88% of the true top 5.
+  ([filtered search](#2-filtered-search-in-one-statement))
 - **A recall figure describes one index build.** Twenty fresh builds of the same 5,103 vectors gave
   recall@10 from 0.870 to 0.955 at the default `mhnsw_ef_search` of 20. ([index builds](#4-every-index-build-is-a-different-graph))
 - **Five natural ways of writing the search silently switch the vector index off**, among them
-  `ROUND()` in `ORDER BY`, a Euclidean distance on a cosine index and a missing `LIMIT`; a join
-  does not.
+  `ROUND()` in `ORDER BY`, a Euclidean distance on a cosine index and a missing `LIMIT`. A join
+  did not on our build, but the optimizer may still choose to skip the index for one.
   ([query traps](#5-query-traps))
 - **A delete through a foreign-key cascade quietly damages the vector index.** With a tenth of the
   articles deleted by `ON DELETE CASCADE`, recall@10 fell from 0.920 to 0.752 and 4 to 5 of the 60
@@ -120,7 +123,10 @@ into the SQL client; values are always bound parameters.
 ## Setup
 
 Requirements: Linux, Docker with Compose (v2, for `up --wait`), Python 3.12 with `venv`, and
-`make`. A fresh clone has not been tested yet. We have not tried macOS or Windows. Setup uses only
+`make`. On 2026-12-06 we followed this section from a fresh clone, in a new user account on Ubuntu
+with no model cache and no database container. Every command ran without an error
+([fresh-clone check](checks/fresh-clone-2026-12-06.md), with the terminal log). We have not tried
+macOS or Windows. Setup uses only
 those tools plus `grep` and `printf` in the Makefile, so macOS with Docker Desktop, or Windows
 inside WSL 2, may work unchanged; on Windows outside WSL, `make` and the `.venv/bin/python` paths
 will not. On macOS, [requirements.txt](requirements.txt) installs PyTorch's plain build, because
@@ -140,6 +146,11 @@ links between them and the 60 evaluation questions. The first run downloads the 
 and the embedding model. Running it again skips articles that are already loaded. To choose your
 own root password, copy `.env.example` to `.env` and edit it before the first run; the
 application user's password is generated into `.env`.
+
+The first run prints two warnings that are not errors:
+- Hugging Face says the requests are unauthenticated: the model is public and needs no token.
+- `transformers` says a sequence is longer than the model's maximum of 512 tokens: some passages
+  are, and only their first 512 tokens are embedded ([data quality](#8-data-quality-problems-in-the-source-text)).
 
 **Only the SQL tutorial?** `make setup-sql` loads the same data without PyTorch and without the
 embedding model, which are most of the first run's download and time: it installs only PyMySQL
@@ -293,9 +304,9 @@ FROM chunks ORDER BY distance LIMIT 5;
 
 In the `key` column you should see `embedding`, the vector index.
 
-### 4. A join keeps the index; rounding the sort key does not
+### 4. A join can keep the index; rounding the sort key does not
 
-A join to show titles still uses the vector index:
+A join to show titles can still use the vector index:
 
 ```sql
 EXPLAIN SELECT a.title, VEC_DISTANCE_COSINE(c.embedding, @q) AS distance
@@ -303,7 +314,16 @@ FROM chunks c JOIN articles a ON a.article_id = c.article_id
 ORDER BY distance LIMIT 5;
 ```
 
-`key` is `embedding` for `c`. Now round the distance in the alias the query sorts by:
+`key` is `embedding` for `c` on our build. That is the optimizer's choice, not a rule. On a fresh
+clone of this repository ([fresh-clone check](checks/fresh-clone-2026-12-06.md)) it chose a
+different plan for this statement, the next one and the `ANALYZE` in step 5: read `articles`
+first, then compute the distance of every passage of each article and sort them. That is an exact
+search, so the rows returned were the same. We do not know what made the optimizer choose
+differently. On our build, recomputing the table statistics (`ANALYZE TABLE`), giving scratch
+copies of the tables empty or wrong statistics, and restarting the server all left the index plan
+in place. Run the `EXPLAIN` on your own build to see which plan you get.
+
+Now round the distance in the alias the query sorts by:
 
 ```sql
 EXPLAIN SELECT a.title, ROUND(VEC_DISTANCE_COSINE(c.embedding, @q), 3) AS distance
@@ -338,6 +358,8 @@ Put `ANALYZE` in front of it to run it and see what was actually read. In our ru
 through `key = embedding` with `r_rows = 168`, and `r_filtered` for `a` was 2.98%: MariaDB walked
 the index from the nearest passage outwards and kept going until 5 passages from the `risk` theme
 had passed. That is why the filter costs no recall ([filtered search](#2-filtered-search-in-one-statement)).
+On the fresh clone the optimizer read the articles first instead and computed the distance of every
+`risk` passage exactly (step 4). That plan cannot miss a neighbour either.
 
 ### 6. Filter after the search, and lose everything
 
@@ -578,8 +600,9 @@ for the 5 nearest passages among those that pass an ordinary condition. Three si
 
 - **exact**: the filter in the `WHERE`, vector index switched off with `IGNORE INDEX (embedding)`.
   Exact by construction, so it is the ground truth here.
-- **index**: the same statement with the optimizer free to choose. The plan reads `chunks` through
-  the vector index (`key = embedding`) and applies the filter to each row it reads.
+- **index**: the same statement with the optimizer free to choose. On our build the plan reads
+  `chunks` through the vector index (`key = embedding`) and applies the filter to each row it reads.
+  On a fresh clone the optimizer chose an exact search instead (tutorial step 4).
 - **oversample**: the N nearest passages through the index in a derived table, then the filter
   (N = 20 or 100 below). This is the common workaround when a vector store cannot filter.
 
@@ -619,8 +642,9 @@ What this shows:
 - **MariaDB's own plan keeps recall when the filter is in the statement.** The **index** strategy
   matched the exact top 5 for every question under every filter, including the link filter that
   admits 2.7% of the passages through a subquery on another table, and never returned fewer than 5
-  rows. `ANALYZE` shows why (tutorial step 5): the index is read in distance order until `LIMIT`
-  rows pass the filter, 168 rows for one `risk` query. The index is still approximate: 1.000 holds
+  rows. `ANALYZE` shows why (tutorial step 5): on our build the index is read in distance order
+  until `LIMIT` rows pass the filter, 168 rows for one `risk` query. A reader's build may get the
+  exact plan instead, which keeps recall too. The index is still approximate: 1.000 holds
   for this build in this cache state, and section 4 shows that both can change what a search
   returns.
 - **Oversampling fails on the filters that matter.** A category admitting 36% of all passages still
@@ -954,7 +978,9 @@ Not measured, from building the project:
 - Index-dependent numbers come from one index build each; section 4 gives the spread across builds.
 - Cosine distance only says which passages are closest, not whether they answer the question.
 - Chunks over 512 tokens are only partly embedded.
-- Setup has been run on one Linux machine.
+- Setup has been run on one Linux machine, in our working copy and in one fresh clone under a new
+  user account ([fresh-clone check](checks/fresh-clone-2026-12-06.md)). The two builds got different
+  plans for a filtered search (tutorial step 4), and we have not found why.
 
 ## Team
 
