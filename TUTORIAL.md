@@ -102,7 +102,7 @@ computes the distance of every passage of each article, for this statement, the 
 `ANALYZE` in step 5. That is an exact search, so the rows are the same, but the index is not used.
 A fresh clone of this repository got that plan ([fresh-clone check](checks/fresh-clone-2026-12-06.md)),
 and waiting 30 seconds did not fix it; `ANALYZE TABLE` did
-([query traps](README.md#5-query-traps), `make plan-stats`). Setup now ends with it. If your
+([query traps](FINDINGS.md#5-query-traps), `make plan-stats`). Setup now ends with it. If your
 database was loaded before that change, run:
 
 ```sql
@@ -143,7 +143,7 @@ ORDER BY VEC_DISTANCE_COSINE(c.embedding, @q) LIMIT 5;
 Put `ANALYZE` in front of it to run it and see what was actually read. In our run `c` was read
 through `key = embedding` with `r_rows = 168`, and `r_filtered` for `a` was 2.98%: MariaDB walked
 the index from the nearest passage outwards and kept going until 5 passages from the `risk` theme
-had passed. That is why the filter costs no recall ([filtered search](README.md#2-filtered-search-in-one-statement)).
+had passed. That is why the filter costs no recall ([filtered search](FINDINGS.md#2-filtered-search-in-one-statement)).
 (With the statistics of a just-loaded table, `a` is read first instead: see the end of step 4.)
 
 ## 6. Filter after the search, and lose everything
@@ -175,7 +175,7 @@ ORDER BY distance LIMIT 5;
 
 It picks `key = embedding` with `Using where`. Add `IGNORE INDEX (embedding)` after `chunks c` and
 the plan becomes `type = range`, `key = word_count`, 601 rows: only the long passages are compared.
-For this 12% filter that exact plan was the faster one (section 2 of [What we found](README.md#what-we-found)).
+For this 12% filter that exact plan was the faster one ([filtered search](FINDINGS.md#2-filtered-search-in-one-statement)).
 
 ## 8. Meaning and keywords in one statement
 
@@ -268,7 +268,7 @@ LIMIT 5;
 | Option (finance) | Stochastic volatility models | 0.211 |
 
 Whether one passage per article finds more correct answers is measured in
-[README, What we found, section 6](README.md#6-one-passage-per-article-finds-two-more-answers-not-significantly).
+[FINDINGS.md, section 6](FINDINGS.md#6-one-passage-per-article-finds-two-more-answers-not-significantly).
 
 ## Further reading
 

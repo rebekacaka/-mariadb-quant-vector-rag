@@ -83,7 +83,7 @@ INSERT_LINK_SQL = "INSERT INTO article_links (from_article_id, to_article_id) VA
 TITLE_CATEGORY_SQL = "SELECT title, category FROM articles"
 CHUNK_TITLE_SQL = "SELECT c.chunk_id, a.title FROM chunks c JOIN articles a ON a.article_id = c.article_id"
 SET_EF_SQL = "SET SESSION mhnsw_ef_search = %s"
-# the trap in README "Query traps": the same search with the distance rounded in the sort key
+# the trap in FINDINGS.md "Query traps": the same search with the distance rounded in the sort key
 ROUNDED_SORT_SQL = """
 SELECT chunk_id, ROUND(VEC_DISTANCE_COSINE(embedding, %s), 3) AS distance
 FROM chunks ORDER BY distance LIMIT %s

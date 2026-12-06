@@ -1,8 +1,8 @@
-"""List the README and tutorial numbers that no results file backs, as a checklist for the final proofread.
+"""List the README, findings and tutorial numbers that no results file backs, as a checklist for the final proofread.
 
 Every number in the README must come from a results file produced by a ``make`` target. Checking
 that by hand across hundreds of numbers is where mistakes slip through, so this script does the
-mechanical part: it takes every decimal number and percentage in ``README.md`` and ``TUTORIAL.md``
+mechanical part: it takes every decimal number and percentage in ``README.md``, ``FINDINGS.md`` and ``TUTORIAL.md``
 (outside code blocks), and looks for a value in ``results/*.csv`` or ``results/examples.txt`` that rounds to it at
 the same number of decimals. A percentage is also matched as a share (``8.3%`` against
 ``0.0829``). A number from a sum, mean, minimum or ratio of several values will not match, so the
@@ -12,7 +12,7 @@ proofreading finds the file and computation it comes from, or removes it.
 Integers are skipped (counts such as "60 questions" are too common to match meaningfully), and so
 are numbers in a small list of known constants (versions, dimensions, dates).
 
-Reads ``README.md``, ``TUTORIAL.md`` and ``results/``; writes nothing. Exit code 0 always: this is an aid, not a gate.
+Reads ``README.md``, ``FINDINGS.md``, ``TUTORIAL.md`` and ``results/``; writes nothing. Exit code 0 always: this is an aid, not a gate.
 
 Usage: .venv/bin/python -m scripts.check_numbers   (or: make check-numbers)
 """
@@ -23,7 +23,7 @@ import re
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import List, Set, Tuple
 
-DOCUMENTS = ["README.md", "TUTORIAL.md"]
+DOCUMENTS = ["README.md", "FINDINGS.md", "TUTORIAL.md"]
 NUMBER = re.compile(r"(?<![\w.])(\d+\.\d+)(%?)(?![\w.])")
 # known constants that are not measurements: MariaDB / tool versions, model dimension, fixed params
 CONSTANTS = {"11.8", "11.8.9", "3.12", "1.0", "0.0", "1e0", "2.0", "1.1", "0.1"}

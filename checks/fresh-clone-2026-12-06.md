@@ -118,7 +118,7 @@ the first article was committed.
 
 The attempts listed above failed because each one read the statistics (`SHOW INDEX`) before running
 the `EXPLAIN`. Reading them is enough to bring the index plan back. `make plan-stats` measures this
-on scratch tables (README, "Query traps"). Straight after a load the plan read `articles` first in
+on scratch tables (FINDINGS.md, "Query traps"). Straight after a load the plan read `articles` first in
 every build. Waiting 30 seconds did not change it; reading the statistics or `ANALYZE TABLE` did.
 
 Ingest and the link loader now end with `ANALYZE TABLE` (commit "Refresh table statistics at the end

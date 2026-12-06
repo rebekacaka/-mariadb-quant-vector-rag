@@ -15,7 +15,7 @@ not do. Three conditions, each starting from a fresh ``docker compose restart db
 
 A pass is the 60 questions; its recall@10 is measured against the exact top 10 (``IGNORE INDEX``,
 which does not use the cache), computed once before the first restart. ``RUNS`` runs. The
-prediction was written down before the first run; the README section "Every index build is a
+prediction was written down before the first run; the FINDINGS.md section "Every index build is a
 different graph" states it with the result.
 
 The script restarts the database container, so it needs Docker and must not run while something

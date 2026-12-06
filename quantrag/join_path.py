@@ -8,7 +8,7 @@ reading ``chunks`` through the vector index (``key = embedding``):
 - with a join: ``chunks c JOIN articles a ... ORDER BY distance LIMIT 10``
   (``quantrag.queries.FILTERED_INDEX_SQL`` with no filter bound).
 
-Yet they do not return the same rows. We noticed it while testing filtered search (README, "Query traps"):
+Yet they do not return the same rows. We noticed it while testing filtered search (FINDINGS.md, "Query traps"):
 the join form matched the exact scan for every question. This script measures both shapes against
 the exact top 10 (``IGNORE INDEX``) at several ``mhnsw_ef_search`` values, which shows whether the
 setting governs each search, and what the join costs in time. Our explanation (not verified in

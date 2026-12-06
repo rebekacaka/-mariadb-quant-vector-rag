@@ -13,7 +13,7 @@ the SQL client with a stored vector in ``@q`` (``sql/examples.sql`` shows the sa
   is free to choose. MariaDB 11.8 reads the vector index in distance order and drops the rows the
   filter rejects (``EXPLAIN``: ``key = embedding``, ``Using where``). Straight after a load, before
   ``ANALYZE TABLE``, it reads the matching articles first instead, an exact search
-  (``quantrag.plan_stats``, README "Query traps"). Whether the index plan still returns the true top k under a selective filter is what
+  (``quantrag.plan_stats``, FINDINGS.md "Query traps"). Whether the index plan still returns the true top k under a selective filter is what
   ``quantrag.filters`` measures.
 - ``FILTERED_EXACT_SQL`` (strategy *exact*): the same statement with ``IGNORE INDEX (embedding)``,
   so every admitted chunk is compared with the question. Exact by construction, and the ground
@@ -22,7 +22,7 @@ the SQL client with a stored vector in ``@q`` (``sql/examples.sql`` shows the sa
   index (N = k x oversample factor) in a derived table, then filter those. A selective filter can
   leave fewer than k rows, or miss true neighbours that were not among the N.
 
-A trap worth knowing (README, "Query traps"): the vector index serves ``ORDER BY`` only when the sort
+A trap worth knowing (FINDINGS.md, "Query traps"): the vector index serves ``ORDER BY`` only when the sort
 key is the bare distance function. ``ORDER BY ROUND(VEC_DISTANCE_COSINE(...), 3)`` (or an alias of
 it) turns the plan into a full scan and sort. Round in the ``SELECT`` list, never in the sort key.
 - ``HYBRID_SEARCH_SQL``: vector and ``FULLTEXT`` rankings merged by reciprocal rank fusion inside
@@ -56,7 +56,7 @@ Usage (as a library):
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 # the vector is always bound as MariaDB's binary VECTOR (converted once with VEC_FromText),
-# so the conversion is not repeated per row; see the README trap "VEC_FromText inside ORDER BY"
+# so the conversion is not repeated per row; see the trap "VEC_FromText inside ORDER BY" in FINDINGS.md
 VECTOR_SQL = """
 SELECT a.title, n.section, n.distance, n.chunk_text, n.chunk_id
 FROM (
