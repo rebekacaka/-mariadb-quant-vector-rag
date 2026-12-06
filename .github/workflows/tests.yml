@@ -46,3 +46,22 @@ jobs:
       - run: pip install pytest==9.2.0 PyMySQL==1.2.3
       - run: python -m quantrag.app_user
       - run: python -m pytest tests/test_db.py -m db -v
+
+  # A fresh database built the way the README says, then the SQL tutorial, compared with the
+  # committed output: the same plans and rows on x86 and on ARM. Row estimates and ANALYZE counts
+  # may differ (scripts/compare_examples.py says why); a different plan or row fails the job.
+  tutorial:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: cp results/examples.txt "$RUNNER_TEMP/examples.committed.txt"
+      - run: make setup-sql
+      - run: make examples
+      - run: python -m scripts.compare_examples "$RUNNER_TEMP/examples.committed.txt" results/examples.txt

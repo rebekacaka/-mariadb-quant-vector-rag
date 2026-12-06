@@ -242,6 +242,13 @@ wrong dimension is refused, and that the application user cannot change a server
 the server's user table. Both suites run in GitHub Actions
 ([.github/workflows/tests.yml](.github/workflows/tests.yml)), the integration tests against a
 MariaDB 11.8 service container, where an unreachable server fails the job instead of skipping.
+A third job follows this README on an x86 and an ARM runner: `make setup-sql` from scratch, then
+`make examples`. [scripts/compare_examples.py](scripts/compare_examples.py) then compares the output
+with the committed [results/examples.txt](results/examples.txt). Any change in a plan's table
+order, access type, key or result rows fails the job. The optimizer's row estimates and `ANALYZE`'s
+counts may differ, because they depend on the build. The script, run on the Intel Mac's output,
+found only three row estimates changed. On the fresh clone made before ingest ran `ANALYZE TABLE`,
+it reports the three plans that read `articles` first.
 
 ## Learn vector search in MariaDB
 
