@@ -1,61 +1,61 @@
-question,category,correct_title,rival_title,source_url,wording
-Why does implied volatility plotted against strike curve upward at both ends instead of staying flat?,definition,Volatility smile,Implied volatility,,unrecorded
-How do quants use a Kalman filter to estimate a hedge ratio between two assets that drifts over time?,definition,Kalman filter,,,unrecorded
-"If I have a real edge on a bet, what fraction of my bankroll should I stake each time so my money grows fastest without going broke?",definition,Kelly criterion,,https://www.elitetrader.com/et/threads/kelly-again.102179/,adapted
-"Why do risk-parity funds hold so many bonds and then use leverage, and what exactly are they trying to equalize?",definition,Risk parity,,,unrecorded
-"When I build a portfolio, how do I find the mixes where I can't get more expected return without also taking more risk?",definition,Efficient frontier,Modern portfolio theory,https://ask.metafilter.com/114424/Allocating-my-assets-between-mutual-funds-in-my-IRA-account,adapted
-Why does the ordinary chain rule need an extra second-derivative term when the variable follows a random process?,definition,Itô's lemma,Itô calculus,https://www.physicsforums.com/threads/itos-lemma-taylor-series-vs-differential-of-a-function.718069/,adapted
-Two stocks are highly correlated but the gap between their prices keeps drifting away; what property should I test for before pairs trading them?,definition,Cointegration,Pairs trade,https://www.quantconnect.com/forum/discussion/7126,adapted
-How do market makers make money if they always stand ready to both buy and sell?,definition,Market maker,Bid–ask spread,https://elitetrader.com/et/threads/how-do-market-makers-make-money.331823/,adapted
-"What is a dark pool, and is it legal for big funds to trade where nobody can see their orders?",definition,Dark pool,,,unrecorded
-"Is quantitative easing just printing money, or does the central bank do something different?",definition,Quantitative easing,Money supply,,unrecorded
-"Is there a simple formula that says where the central bank's policy rate should be, given current inflation and the output gap?",definition,Taylor rule,,,unrecorded
-"What actually happens in a bank stress test, and what does it mean if a bank fails one?",definition,Stress test (financial),,https://www.foxbusiness.com/markets/ask-a-fool-what-are-the-bank-stress-tests-and-why-should-investors-care,adapted
-"Why are futures settled against the exchange every day through margin, when a forward with my bank only pays out at maturity?",near_synonym,Futures contract,Forward contract,https://forum.wilmott.com/viewtopic.php?p=461617,adapted
-How can a model where volatility is just a fixed function of the stock price and time still match every option price on the surface?,near_synonym,Local volatility,Stochastic volatility,https://quantnet.com/threads/local-versus-stochastic-vol.24724,adapted
-Which short-rate model puts a square root on the rate in the volatility term so that rates can't go below zero?,near_synonym,Cox–Ingersoll–Ross model,Vasicek model,,unrecorded
-"Why do we model stock prices with the exponential version of Brownian motion instead of plain Brownian motion, which can go negative?",near_synonym,Geometric Brownian motion,Brownian motion,https://forum.bionicturtle.com/threads/a-very-quick-point-to-clarify-about-stock-process.1953,adapted
-"Is there a version of the Sharpe ratio that only counts downside volatility, so big up days don't hurt a fund's score?",near_synonym,Sortino ratio,Sharpe ratio,https://forum.bionicturtle.com/threads/sortino-and-asymmetric-returns.532,adapted
-"In CAPM, which line plots the expected return of a single stock against its beta rather than against standard deviation?",near_synonym,Security market line,Capital market line,,unrecorded
-"Why can I buy an exchange-traded fund at any moment during the trading day, while my regular mutual fund only fills once at the end-of-day price?",near_synonym,Exchange-traded fund,Mutual fund,https://t-j.ru/ask/pif-etf/,adapted
-"Is statistical arbitrage just pairs trading scaled up to hundreds of stocks, and why isn't it risk-free like true arbitrage?",near_synonym,Statistical arbitrage,Pairs trade,https://forum.wilmott.com/viewtopic.php?p=367226,adapted
-Why did my market order fill a few cents worse than the price I saw when I clicked buy?,near_synonym,Slippage (finance),Market impact,https://morningstar.ca/ca/news/185423/why-didnt-my-trade-price-match-the-quote.aspx,adapted
-"Is tail risk just another name for a black swan, or is it something you can actually measure and hedge?",near_synonym,Tail risk,Black swan theory,,unrecorded
-"If interest rates rise by one percentage point, roughly how much will my bond fund lose, and which number on the fact sheet tells me?",near_synonym,Duration (finance),Bond convexity,https://humbledollar.com/?p=1535105,adapted
-"Why do people say value at risk is not a coherent measure, and which properties must a risk measure have to qualify?",near_synonym,Coherent risk measure,Value at risk,https://forum.bionicturtle.com/threads/coherent-risk-measure.1634,adapted
-"When a corporate bond is quoted at 150 basis points over Treasuries, what is that spread actually measuring?",polysemy,Yield spread,Bid–ask spread,,unrecorded
-"Do hedge funds actually hedge anything, or is the name just a leftover from history?",polysemy,Hedge fund,Hedge (finance),https://groups.google.com/g/alt.usage.english/c/Kq_L_B8VSYc,adapted
-Why is a credit default swap called a swap when it works more like an insurance policy?,polysemy,Credit default swap,Swap (finance),https://www.thestranger.com/blogs/why-are-credit-default-swaps-called-swaps-20994874/,adapted
-"What does it mean when a bank has a liquidity problem even though it is solvent, like Silicon Valley Bank in 2023?",polysemy,Liquidity risk,Market liquidity,,unrecorded
-"What does a 'normal' yield curve look like, and how is it different from an inverted one?",polysemy,Yield curve,Normal distribution,https://pennstate.forums.rivals.com/threads/what-follows-the-treasury-yield-curve-going-back-to-normal.355614,adapted
-How do you bootstrap a zero-coupon curve from deposit rates and swap rates?,polysemy,Yield curve,Bootstrapping (statistics),https://boards.straightdope.com/t/bootstrapping-yield-curve/531322,adapted
-What does it mean when an options trader says they are long gamma or long convexity?,polysemy,Greeks (finance),Bond convexity,https://forum.wilmott.com/viewtopic.php?p=442999,adapted
-"Can I get a margin call if I only buy calls and puts, or does that only happen when I borrow from my broker?",polysemy,Margin (finance),Call option,https://smart-lab.ru/blog/753616.php,adapted
-"What does the beta parameter control in the SABR model, and how should I pick it?",polysemy,SABR volatility model,Beta (finance),https://forum.wilmott.com/viewtopic.php?p=304870,adapted
-Why is arbitrage pricing theory called 'arbitrage' when it is really a multi-factor model of expected returns?,polysemy,Arbitrage pricing theory,Arbitrage,,unrecorded
-"What is the 3% leverage ratio that banks must meet, and why does it sit alongside the risk-weighted capital rules?",polysemy,Basel III,Leverage (finance),,unrecorded
-What actually sets the exchange rate between the euro and the dollar from day to day?,polysemy,Exchange rate,Stock exchange,https://apolyton.net/forum/miscellaneous/off-topic/214948-how-are-currency-exchange-rates-calculated,adapted
-"What do ITM, ATM and OTM mean on an options chain?",acronym,Moneyness,,,unrecorded
-"What is IV crush, and why did my calls lose value after earnings even though the stock went up?",acronym,Implied volatility,Volatility (finance),https://www.elitetrader.com/et/threads/options-prices-after-earnings.291429,adapted
-"What is the difference between the P measure and the Q measure, and when do you use each?",acronym,Risk-neutral measure,,https://quantnet.com/threads/p-measure-vs-q-measure.3227/,adapted
-What does dW_t stand for in an equation like dS = μS dt + σS dW_t?,acronym,Wiener process,Brownian motion,,unrecorded
-"What is GARCH(1,1), and why is it the default model for forecasting volatility?",acronym,Autoregressive conditional heteroskedasticity,Stochastic volatility,https://quantnet.com/threads/how-to-use-garch-1-1-model.6306,adapted
-"What is CVaR, and how is it different from plain VaR?",acronym,Expected shortfall,Value at risk,,unrecorded
-"What does the EMH claim, and does its weak form really rule out technical analysis?",acronym,Efficient-market hypothesis,Technical analysis,https://www.themotte.org/post/460/do-you-believe-in-efficientmarket-hypothesis,adapted
-"What is SOFR, and why did it replace LIBOR?",acronym,SOFR,Libor,https://www.biggerpockets.com/forums/49/topics/866230-thoughts-about-changing-from-libor-to-sofr-as-an-mortgage-index,adapted
-What does PPP mean when economists compare GDP across countries?,acronym,Purchasing power parity,Gross domestic product,,unrecorded
-"What is an OU process, and why is it used to model a spread that keeps reverting?",acronym,Ornstein–Uhlenbeck process,Mean reversion (finance),,unrecorded
-"What is a CLOB, and how does price-time priority decide which order gets filled first?",acronym,Central limit order book,Order book,,unrecorded
-"What counts as HFT, and is it any different from ordinary algo trading?",acronym,High-frequency trading,Algorithmic trading,,unrecorded
-"If inflation falls from 8% to 4%, is that deflation, or does deflation only mean prices actually going down?",direction,Deflation,Inflation,https://yandex.ru/q/finance/8434370049/,adapted
-"Which option gives me the right to sell rather than buy at a fixed price, so it gains when the stock drops?",direction,Put option,Call option,,unrecorded
-Why can't diversification remove all of a portfolio's risk; what part stays no matter how many stocks I hold?,direction,Systematic risk,Specific risk,https://opentuition.com/topic/syst-risk/,adapted
-What do you call a fund that doesn't try to beat the market and just tracks an index?,direction,Passive management,Active management,,unrecorded
-My deposit pays 10% but inflation is 7%; what do you call the 10% figure that isn't adjusted for inflation?,direction,Nominal interest rate,Real interest rate,,unrecorded
-How can I profit from a stock falling without buying put options?,direction,Short (finance),Put option,https://ask.metafilter.com/242962/How-do-I-actually-go-about-shorting-a-stock,adapted
-"Which information problem arises before a contract is signed, from hidden characteristics, rather than from hidden behaviour afterwards?",direction,Adverse selection,Moral hazard,,unrecorded
-Is there a strategy that bets recent winners keep winning instead of drifting back to their average?,direction,Momentum investing,Mean reversion (finance),,unrecorded
-Which kind of policy is about government taxes and spending rather than the central bank setting interest rates?,direction,Fiscal policy,Monetary policy,,unrecorded
-Why do stock returns have far more extreme days than a bell curve would predict?,direction,Fat-tailed distribution,Normal distribution,https://forum.wilmott.com/viewtopic.php?p=172792,adapted
-What does it mean when a bond or derivative trades directly between dealers instead of on an exchange?,direction,Over-the-counter (finance),Stock exchange,,unrecorded
-"If a market has no arbitrage opportunities, why does that guarantee a pricing measure under which discounted prices are martingales?",direction,Fundamental theorem of asset pricing,Arbitrage,,unrecorded
+question,category,correct_title,rival_title,source_url,wording,review,note
+Why does implied volatility plotted against strike curve upward at both ends instead of staying flat?,definition,Volatility smile,Implied volatility,,unrecorded,ok,
+How do quants use a Kalman filter to estimate a hedge ratio between two assets that drifts over time?,definition,Kalman filter,,,unrecorded,ok,
+"If I have a real edge on a bet, what fraction of my bankroll should I stake each time so my money grows fastest without going broke?",definition,Kelly criterion,,https://www.elitetrader.com/et/threads/kelly-again.102179/,adapted,ok,
+"Why do risk-parity funds hold so many bonds and then use leverage, and what exactly are they trying to equalize?",definition,Risk parity,,,unrecorded,ok,
+"When I build a portfolio, how do I find the mixes where I can't get more expected return without also taking more risk?",definition,Efficient frontier,Modern portfolio theory,https://ask.metafilter.com/114424/Allocating-my-assets-between-mutual-funds-in-my-IRA-account,adapted,ok,
+Why does the ordinary chain rule need an extra second-derivative term when the variable follows a random process?,definition,Itô's lemma,Itô calculus,https://www.physicsforums.com/threads/itos-lemma-taylor-series-vs-differential-of-a-function.718069/,adapted,ok,
+Two stocks are highly correlated but the gap between their prices keeps drifting away; what property should I test for before pairs trading them?,definition,Cointegration,Pairs trade,https://www.quantconnect.com/forum/discussion/7126,adapted,ok,
+How do market makers make money if they always stand ready to both buy and sell?,definition,Market maker,Bid–ask spread,https://elitetrader.com/et/threads/how-do-market-makers-make-money.331823/,adapted,ok,
+"What is a dark pool, and is it legal for big funds to trade where nobody can see their orders?",definition,Dark pool,,,unrecorded,ok,
+"Is quantitative easing just printing money, or does the central bank do something different?",definition,Quantitative easing,Money supply,,unrecorded,ok,
+"Is there a simple formula that says where the central bank's policy rate should be, given current inflation and the output gap?",definition,Taylor rule,,,unrecorded,ok,
+"What actually happens in a bank stress test, and what does it mean if a bank fails one?",definition,Stress test (financial),,https://www.foxbusiness.com/markets/ask-a-fool-what-are-the-bank-stress-tests-and-why-should-investors-care,adapted,ok,
+"Why are futures settled against the exchange every day through margin, when a forward with my bank only pays out at maturity?",near_synonym,Futures contract,Forward contract,https://forum.wilmott.com/viewtopic.php?p=461617,adapted,ok,
+How can a model where volatility is just a fixed function of the stock price and time still match every option price on the surface?,near_synonym,Local volatility,Stochastic volatility,https://quantnet.com/threads/local-versus-stochastic-vol.24724,adapted,ok,
+Which short-rate model puts a square root on the rate in the volatility term so that rates can't go below zero?,near_synonym,Cox–Ingersoll–Ross model,Vasicek model,,unrecorded,ok,
+"Why do we model stock prices with the exponential version of Brownian motion instead of plain Brownian motion, which can go negative?",near_synonym,Geometric Brownian motion,Brownian motion,https://forum.bionicturtle.com/threads/a-very-quick-point-to-clarify-about-stock-process.1953,adapted,ok,
+"Is there a version of the Sharpe ratio that only counts downside volatility, so big up days don't hurt a fund's score?",near_synonym,Sortino ratio,Sharpe ratio,https://forum.bionicturtle.com/threads/sortino-and-asymmetric-returns.532,adapted,ok,
+"In CAPM, which line plots the expected return of a single stock against its beta rather than against standard deviation?",near_synonym,Security market line,Capital market line,,unrecorded,ok,
+"Why can I buy an exchange-traded fund at any moment during the trading day, while my regular mutual fund only fills once at the end-of-day price?",near_synonym,Exchange-traded fund,Mutual fund,https://t-j.ru/ask/pif-etf/,adapted,ok,
+"Is statistical arbitrage just pairs trading scaled up to hundreds of stocks, and why isn't it risk-free like true arbitrage?",near_synonym,Statistical arbitrage,Pairs trade,https://forum.wilmott.com/viewtopic.php?p=367226,adapted,ok,
+Why did my market order fill a few cents worse than the price I saw when I clicked buy?,near_synonym,Slippage (finance),Market impact,https://morningstar.ca/ca/news/185423/why-didnt-my-trade-price-match-the-quote.aspx,adapted,ok,
+"Is tail risk just another name for a black swan, or is it something you can actually measure and hedge?",near_synonym,Tail risk,Black swan theory,,unrecorded,ok,
+"If interest rates rise by one percentage point, roughly how much will my bond fund lose, and which number on the fact sheet tells me?",near_synonym,Duration (finance),Bond convexity,https://humbledollar.com/?p=1535105,adapted,ok,
+"Why do people say value at risk is not a coherent measure, and which properties must a risk measure have to qualify?",near_synonym,Coherent risk measure,Value at risk,https://forum.bionicturtle.com/threads/coherent-risk-measure.1634,adapted,ok,
+"When a corporate bond is quoted at 150 basis points over Treasuries, what is that spread actually measuring?",polysemy,Yield spread,Bid–ask spread,,unrecorded,ok,
+"Do hedge funds actually hedge anything, or is the name just a leftover from history?",polysemy,Hedge fund,Hedge (finance),https://groups.google.com/g/alt.usage.english/c/Kq_L_B8VSYc,adapted,ok,
+Why is a credit default swap called a swap when it works more like an insurance policy?,polysemy,Credit default swap,Swap (finance),https://www.thestranger.com/blogs/why-are-credit-default-swaps-called-swaps-20994874/,adapted,ok,
+"What does it mean when a bank has a liquidity problem even though it is solvent, like Silicon Valley Bank in 2023?",polysemy,Liquidity risk,Market liquidity,,unrecorded,ok,
+"What does a 'normal' yield curve look like, and how is it different from an inverted one?",polysemy,Yield curve,Normal distribution,https://pennstate.forums.rivals.com/threads/what-follows-the-treasury-yield-curve-going-back-to-normal.355614,adapted,ok,
+How do you bootstrap a zero-coupon curve from deposit rates and swap rates?,polysemy,Yield curve,Bootstrapping (statistics),https://boards.straightdope.com/t/bootstrapping-yield-curve/531322,adapted,ok,
+What does it mean when an options trader says they are long gamma or long convexity?,polysemy,Greeks (finance),Bond convexity,https://forum.wilmott.com/viewtopic.php?p=442999,adapted,ok,
+"Can I get a margin call if I only buy calls and puts, or does that only happen when I borrow from my broker?",polysemy,Margin (finance),Call option,https://smart-lab.ru/blog/753616.php,adapted,ok,
+"What does the beta parameter control in the SABR model, and how should I pick it?",polysemy,SABR volatility model,Beta (finance),https://forum.wilmott.com/viewtopic.php?p=304870,adapted,ok,
+Why is arbitrage pricing theory called 'arbitrage' when it is really a multi-factor model of expected returns?,polysemy,Arbitrage pricing theory,Arbitrage,,unrecorded,ok,
+"What is the 3% leverage ratio that banks must meet, and why does it sit alongside the risk-weighted capital rules?",polysemy,Basel III,Leverage (finance),,unrecorded,ok,"'leverage' has the same core meaning in both articles (Basel III's leverage ratio is a regulatory form of it), so this is a weaker polysemy case than 'spread' or 'swap'."
+What actually sets the exchange rate between the euro and the dollar from day to day?,polysemy,Exchange rate,Stock exchange,https://apolyton.net/forum/miscellaneous/off-topic/214948-how-are-currency-exchange-rates-calculated,adapted,ok,
+"What do ITM, ATM and OTM mean on an options chain?",acronym,Moneyness,,,unrecorded,ok,
+"What is IV crush, and why did my calls lose value after earnings even though the stock went up?",acronym,Implied volatility,Volatility (finance),https://www.elitetrader.com/et/threads/options-prices-after-earnings.291429,adapted,ok,"The corpus passage on implied volatility falling after earnings is in Volatility smile, not in Implied volatility; Implied volatility still defines what IV is."
+"What is the difference between the P measure and the Q measure, and when do you use each?",acronym,Risk-neutral measure,,https://quantnet.com/threads/p-measure-vs-q-measure.3227/,adapted,ok,
+What does dW_t stand for in an equation like dS = μS dt + σS dW_t?,acronym,Wiener process,Brownian motion,,unrecorded,ok,dW_t appears in about 20 corpus articles; Wiener process is the one that defines W_t.
+"What is GARCH(1,1), and why is it the default model for forecasting volatility?",acronym,Autoregressive conditional heteroskedasticity,Stochastic volatility,https://quantnet.com/threads/how-to-use-garch-1-1-model.6306,adapted,ok,
+"What is CVaR, and how is it different from plain VaR?",acronym,Expected shortfall,Value at risk,,unrecorded,ok,
+"What does the EMH claim, and does its weak form really rule out technical analysis?",acronym,Efficient-market hypothesis,Technical analysis,https://www.themotte.org/post/460/do-you-believe-in-efficientmarket-hypothesis,adapted,ok,
+"What is SOFR, and why did it replace LIBOR?",acronym,SOFR,Libor,https://www.biggerpockets.com/forums/49/topics/866230-thoughts-about-changing-from-libor-to-sofr-as-an-mortgage-index,adapted,ok,
+What does PPP mean when economists compare GDP across countries?,acronym,Purchasing power parity,Gross domestic product,,unrecorded,ok,
+"What is an OU process, and why is it used to model a spread that keeps reverting?",acronym,Ornstein–Uhlenbeck process,Mean reversion (finance),,unrecorded,ok,
+"What is a CLOB, and how does price-time priority decide which order gets filled first?",acronym,Central limit order book,Order book,,unrecorded,ok,
+"What counts as HFT, and is it any different from ordinary algo trading?",acronym,High-frequency trading,Algorithmic trading,,unrecorded,ok,
+"If inflation falls from 8% to 4%, is that deflation, or does deflation only mean prices actually going down?",direction,Deflation,Inflation,https://yandex.ru/q/finance/8434370049/,adapted,ok,
+"Which option gives me the right to sell rather than buy at a fixed price, so it gains when the stock drops?",direction,Put option,Call option,,unrecorded,ok,
+Why can't diversification remove all of a portfolio's risk; what part stays no matter how many stocks I hold?,direction,Systematic risk,Specific risk,https://opentuition.com/topic/syst-risk/,adapted,ok,
+What do you call a fund that doesn't try to beat the market and just tracks an index?,direction,Passive management,Active management,,unrecorded,ok,
+My deposit pays 10% but inflation is 7%; what do you call the 10% figure that isn't adjusted for inflation?,direction,Nominal interest rate,Real interest rate,,unrecorded,ok,
+How can I profit from a stock falling without buying put options?,direction,Short (finance),Put option,https://ask.metafilter.com/242962/How-do-I-actually-go-about-shorting-a-stock,adapted,ok,
+"Which information problem arises before a contract is signed, from hidden characteristics, rather than from hidden behaviour afterwards?",direction,Adverse selection,Moral hazard,,unrecorded,ok,
+Is there a strategy that bets recent winners keep winning instead of drifting back to their average?,direction,Momentum investing,Mean reversion (finance),,unrecorded,ok,
+Which kind of policy is about government taxes and spending rather than the central bank setting interest rates?,direction,Fiscal policy,Monetary policy,,unrecorded,ok,
+Why do stock returns have far more extreme days than a bell curve would predict?,direction,Fat-tailed distribution,Normal distribution,https://forum.wilmott.com/viewtopic.php?p=172792,adapted,ok,
+What does it mean when a bond or derivative trades directly between dealers instead of on an exchange?,direction,Over-the-counter (finance),Stock exchange,,unrecorded,ok,
+"If a market has no arbitrage opportunities, why does that guarantee a pricing measure under which discounted prices are martingales?",direction,Fundamental theorem of asset pricing,Arbitrage,,unrecorded,ok,Rival is weak: the exact search ranks Martingale (probability theory) and Risk-neutral measure ahead of Arbitrage.
