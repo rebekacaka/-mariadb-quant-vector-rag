@@ -132,7 +132,7 @@ join-path: db $(VENV)
 	$(PY) -m quantrag.join_path $(NAME)
 
 # What the vector index costs: insert time with/without it, build after load, storage,
-# embedding vs search time, 2 runs: results/native_cost[_$(NAME)].csv (scratch tables, dropped)
+# embedding vs search time, 5 runs: results/native_cost[_$(NAME)].csv (scratch tables, dropped)
 native-cost: db $(VENV)
 	$(PY) -m quantrag.native_cost $(NAME)
 

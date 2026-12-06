@@ -226,7 +226,7 @@ Each experiment also has its own target:
 | `make charts` | `img/*.png` | redraws the four charts below from the committed `results/*.csv` |
 | `make traps` | `results/traps.csv` | which ways of writing the search lose the index, and the cost of a vector passed as text, 2 runs |
 | `make restart-effect` | `results/restart_effect.csv` | recall in consecutive passes after a server restart, plain, after a wide warm-up and with the smallest cache, 2 runs (restarts the container) |
-| `make native-cost` | `results/native_cost.csv` | insert time with and without the vector index, index size, embedding vs search time, 2 runs |
+| `make native-cost` | `results/native_cost.csv` | insert time with and without the vector index, index size, embedding vs search time, 5 runs |
 | `make deletes` | `results/deletes.csv` | recall, empty results and graph size after deletes (direct and by cascade), updates and re-inserts, 10 builds each |
 | `make cascade-distance` | `results/cascade_distance.csv` | cascade delete vs direct delete with a cosine and a euclidean index, 3 builds each, 2 runs |
 | `make plan-stats` | `results/plan_stats.csv` | the plans of tutorial steps 4 and 5 straight after a load, and after waiting, reading the statistics or `ANALYZE TABLE`, 3 builds each, 2 runs |
@@ -386,7 +386,7 @@ the results file it comes from.
 | Chunk size | At most about 200 words: whole paragraphs, never across a section | Fits the model's 512-token window with the `Title > Section` prefix; keeps the author's own units | Answers that span two chunks are split; 22.5% of chunks are under 80 words ([results/filters.csv](results/filters.csv)). Other sizes not compared |
 | Overlap | None | Chunks end at paragraph boundaries, so there is no arbitrary cut to bridge; overlap would fill the top 5 with near-duplicates | A sentence loses the previous paragraph's context. Not measured |
 | Title prefix | `Title > Section` before every chunk | Ties short passages ("Definition") to their topic | The prefix words count toward the 200 |
-| Embedding model | `BAAI/bge-small-en-v1.5`, 384 dimensions, normalised, with its query instruction | Runs on a laptop CPU with no API key; small vectors keep the index small | A lower quality ceiling than larger models, none compared. 11.7 ms to embed a question ([results/native_cost.csv](results/native_cost.csv)) |
+| Embedding model | `BAAI/bge-small-en-v1.5`, 384 dimensions, normalised, with its query instruction | Runs on a laptop CPU with no API key; small vectors keep the index small | A lower quality ceiling than larger models, none compared. 12.2 ms to embed a question ([results/native_cost.csv](results/native_cost.csv)) |
 | Distance | Cosine (`DISTANCE=COSINE`) | The model is trained for cosine; the index must use the queries' function | None found |
 | `M` | 6 (the default) in our schema; **16 recommended** for a new deployment | Measure the default before copying a value tuned elsewhere; the `M` sweep below shows `M=16` at recall@10 0.99 with the default `ef_search` | `M=16` makes inserts 2.6 times slower. We kept 6: changing it would rebuild the index every result here was measured on |
 | `mhnsw_ef_search` | 20 (the default) everywhere | One setting for every experiment; with `M=16`, 20 is already enough | With `M=6`, 40 would raise recall and narrow the spread between builds for well under 1 ms (table below) |
@@ -874,28 +874,29 @@ measures both, and the one exception: foreign-key cascades).
 
 ## Where MariaDB is the worse home
 
-An experiment ([quantrag/native_cost.py](quantrag/native_cost.py), `make native-cost`, 2 runs on
+An experiment ([quantrag/native_cost.py](quantrag/native_cost.py), `make native-cost`, 5 runs on
 scratch copies of `chunks`) measures what the vector index costs. Both copies keep the `FULLTEXT`
 and `word_count` indexes, so the difference is the vector index.
 
-| Cost | Run 1 | Run 2 |
+| Cost | Median of 5 runs | Lowest to highest |
 |---|---|---|
-| Insert all 5,103 passages, no vector index | 132 ms | 177 ms |
-| Insert all 5,103 passages, with the vector index | 558 ms | 568 ms |
-| Add the vector index after loading (`ALTER TABLE ... ADD VECTOR INDEX`) | 955 ms | 3,000 ms |
-| Size of the HNSW index (hidden tablespace `<table>#i#<n>`) | 13.6 MB | 13.6 MB |
-| The raw vectors it indexes (5,103 × 384 × 4 bytes) | 7.8 MB | 7.8 MB |
-| What `information_schema.TABLES.INDEX_LENGTH` reports for the table | 80 KB | 80 KB |
-| Embed one question in Python (median of 60) | 11.7 ms | 11.7 ms |
-| The vector search itself (median of 60) | 0.62 ms | 0.63 ms |
+| Insert all 5,103 passages, no vector index | 193 ms | 136 to 309 ms |
+| Insert all 5,103 passages, with the vector index | 566 ms | 529 to 606 ms |
+| Add the vector index after loading (`ALTER TABLE ... ADD VECTOR INDEX`) | 983 ms | 945 to 1,964 ms |
+| Size of the HNSW index (hidden tablespace `<table>#i#<n>`) | 13.6 MB | the same in every run |
+| The raw vectors it indexes (5,103 × 384 × 4 bytes) | 7.8 MB | the same in every run |
+| What `information_schema.TABLES.INDEX_LENGTH` reports for the table | 80 KB | 64 to 80 KB |
+| Embed one question in Python (median of 60) | 12.2 ms | 11.8 to 15.2 ms |
+| The vector search itself (median of 60) | 0.64 ms | 0.63 to 0.66 ms |
 
 Raw data: [results/native_cost.csv](results/native_cost.csv).
 
-- **Writes are 3 to 4 times slower with the index**, and building it after a bulk load was not faster
-  here: the `ALTER TABLE` rebuilds the whole table, and its time varied threefold between two runs.
-  A write-heavy workload pays this on every insert.
+- **Writes are about 3 times slower with the index** (2.0 to 3.9 times in the five runs), and
+  building it after a bulk load was not faster here: loading without the index and then adding it
+  took 1.1 to 2.1 s in total, against 0.53 to 0.61 s for loading with it, because the `ALTER TABLE`
+  rebuilds the whole table. A write-heavy workload pays the index on every insert.
 - **The index is 1.7 times the size of the vectors, and the usual size query hides it.**
-  `INDEX_LENGTH` shows 80 KB; the graph is in a separate InnoDB tablespace that only
+  `INDEX_LENGTH` shows 64 to 80 KB; the graph is in a separate InnoDB tablespace that only
   `information_schema.INNODB_SYS_TABLESPACES` shows. Capacity planning from `TABLES` would miss it.
 - **Results depend on the build** (section 4 of What we found), and adding an ordinary B-tree index
   rebuilt the table and changed them.

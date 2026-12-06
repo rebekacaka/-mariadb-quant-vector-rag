@@ -41,7 +41,7 @@ from quantrag.queries import VECTOR_SQL, vector_params
 from quantrag.runs import results_path
 from quantrag.search import QUERY_PREFIX
 
-RUNS = 2
+RUNS = 5
 DIMENSIONS = 384
 FLOAT_BYTES = 4
 
