@@ -19,13 +19,17 @@ of ``RUNS`` runs, a fresh scratch table ``chunks_size`` (article id, vector, ``V
 DISTANCE=COSINE``) is filled and the 60 questions are searched through the index: the 5 nearest
 passages become a list of article ids, scored like the rest of the project (hit@1, hit@5, the
 verdict found / confused / missed against the rival article, ``metrics.verdict``), and recall@10
-against an exact scan of the same table (``IGNORE INDEX``). Questions fixed and broken against
-``w200`` get a two-sided sign test (``metrics.sign_test``). The runs differ only in the index build.
+against an exact scan of the same table (``IGNORE INDEX``). The exact scan's own top 5 is scored
+the same way (``exact_hit5``, ``exact_found``): it does not depend on the index build, so it shows
+the effect of the chunking alone, while the index figures add the build's noise (FINDINGS.md
+section 4). Questions fixed and broken against ``w200`` (through the index) get a two-sided sign
+test (``metrics.sign_test``). The runs differ only in the index build.
 
 Writes ``results/chunk_size.csv`` (one row per run and variant: passages, mean words, passages over
-the model's 512 tokens, hit@1, hit@5, found, confused, missed, recall@10, fixed and broken against
-w200, sign-test p) and ``results/chunk_size_questions.csv`` (one row per run, variant and question:
-correct_pos, rival_pos, verdict, recall), or ``..._<run>.csv`` with a run name.
+the model's 512 tokens, hit@1, hit@5, found, confused, missed, recall@10, exact_hit5, exact_found,
+fixed and broken against w200, sign-test p) and ``results/chunk_size_questions.csv`` (one row per
+run, variant and question: correct_pos, rival_pos, verdict, exact_correct_pos, exact_verdict,
+recall), or ``..._<run>.csv`` with a run name.
 
 Usage: .venv/bin/python -m quantrag.chunk_size [run_name]   (or: make chunk-size)
 """
@@ -112,8 +116,13 @@ def score_question(found: Sequence[Tuple[Any, ...]], truth: Sequence[Tuple[Any, 
     articles = [int(row[1]) for row in found[:TOP]]
     correct_pos = first_position(articles, correct_id)
     rival_pos = first_position(articles, rival_id) if rival_id is not None else None
+    exact_articles = [int(row[1]) for row in truth[:TOP]]
+    exact_correct = first_position(exact_articles, correct_id)
+    exact_rival = first_position(exact_articles, rival_id) if rival_id is not None else None
     return {"correct_pos": correct_pos, "rival_pos": rival_pos,
             "verdict": verdict(correct_pos, rival_pos, TOP),
+            "exact_correct_pos": exact_correct,
+            "exact_verdict": verdict(exact_correct, exact_rival, TOP),
             "recall": round(overlap_recall([int(r[0]) for r in found], [int(r[0]) for r in truth]), 4)}
 
 
@@ -130,6 +139,8 @@ def summarise(rows: Sequence[Dict[str, Any]], baseline: Sequence[Dict[str, Any]]
             "confused": sum(1 for r in rows if r["verdict"] == "confused"),
             "missed": sum(1 for r in rows if r["verdict"] == "missed"),
             "recall10": round(statistics.mean(r["recall"] for r in rows), 4),
+            "exact_hit5": round(sum(1 for r in rows if r["exact_correct_pos"] is not None) / n, 4),
+            "exact_found": sum(1 for r in rows if r["exact_verdict"] == "found"),
             "fixed": fixed, "broke": broke, "sign_p": round(sign_test(fixed, broke), 4)}
 
 

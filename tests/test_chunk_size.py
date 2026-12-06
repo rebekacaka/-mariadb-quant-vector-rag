@@ -58,6 +58,8 @@ def test_score_question_finds_positions_and_recall() -> None:
     scores = score_question(found, truth, correct_id=3, rival_id=7)
     assert scores["correct_pos"] == 2 and scores["rival_pos"] == 1
     assert scores["verdict"] == "confused"
+    # the exact list has the correct article at 2 and the rival at 1 as well
+    assert scores["exact_correct_pos"] == 2 and scores["exact_verdict"] == "confused"
     assert scores["recall"] == pytest.approx(2 / 3, abs=1e-4)
 
 
@@ -69,6 +71,7 @@ def test_score_question_without_rival() -> None:
 def test_summarise_counts_fixed_and_broken_against_the_baseline() -> None:
     def row(qid: int, pos: Any) -> Dict[str, Any]:
         return {"question_id": qid, "correct_pos": pos, "verdict": "found" if pos else "missed",
+                "exact_correct_pos": pos, "exact_verdict": "found" if pos else "missed",
                 "recall": 1.0}
     baseline: List[Dict[str, Any]] = [row(1, 1), row(2, None), row(3, None)]
     variant: List[Dict[str, Any]] = [row(1, None), row(2, 2), row(3, 1)]
@@ -77,3 +80,4 @@ def test_summarise_counts_fixed_and_broken_against_the_baseline() -> None:
     assert s["hit5"] == pytest.approx(2 / 3, abs=1e-4)
     assert s["hit1"] == pytest.approx(1 / 3, abs=1e-4)
     assert s["found"] == 2 and s["missed"] == 1
+    assert s["exact_hit5"] == pytest.approx(2 / 3, abs=1e-4) and s["exact_found"] == 2
