@@ -41,7 +41,7 @@ Three ways in, the lightest first. Requirements are in [Setup](#setup).
   updates and re-inserts left it intact. Our schema therefore refuses that cascade.
   ([deletes, updates and other sessions](#7-deletes-updates-and-other-sessions))
 - Adding keyword search to vector search **fixed 5 questions and broke 3**: no clear overall gain.
-  The question labels were checked by an AI assistant, not yet by a second person.
+  All 60 question labels were reviewed by a team member who did not write them, and all were kept.
 
 ## Ask one question
 
@@ -774,7 +774,6 @@ the length bias is real. Yet it rarely hides the answer: the diverse list brings
 in for 2 questions, and one of them only behind the rival, so 1 question changed from missed to
 found and none broke (sign test p = 1.0). Diversity changes what a reader sees, five sources instead
 of two, more than whether the answer is there. Raw data: [results/diversity.csv](results/diversity.csv).
-The same question labels caveat applies as in section 1.
 
 ### 7. Deletes, updates and other sessions
 
@@ -923,10 +922,10 @@ Not measured, from building the project:
 ## Limitations
 
 - 60 questions, 12 per category: one question moves a category score by 0.083.
-- The article labels in [data_quant/questions.csv](data_quant/questions.csv) were written by the
-  team and then checked by an AI assistant against the corpus text, not by a second person. That
-  check kept all 60 labels unchanged and left remarks in the `note` column on 4 of them (`review`
-  is `ok` on every row). A review by a person who did not write the labels is still open.
+- The article labels in [data_quant/questions.csv](data_quant/questions.csv) were reviewed row by
+  row against the corpus by Ernisa Hasanaj, who did not write them. All 60 were kept unchanged
+  (`review` is `ok` on every row); the reason for each is in the `note` column. The reviewer is on
+  the team, so this is not an outside check.
 - Some questions contain the title of the correct article, which makes them easier.
 - One corpus, one machine, one embedding model. The project's own index is `M=6`; `M=16` and `M=32`
   were measured only on scratch builds.
@@ -942,7 +941,8 @@ Each part has one person accountable for it:
 - **Rebeka Caka**: the corpus and its chunking, the schema, ingest and search, the filters and
   article links, the experiments and their make targets, the tests and CI.
 - **Ernisa Hasanaj**: the SQL tutorial ([sql/examples.sql](sql/examples.sql)), the charts in
-  [img/](img/), the fresh-clone check and the final read of this README.
+  [img/](img/), the review of the 60 question labels, the fresh-clone check and the final read of
+  this README.
 
 ## Licence
 
