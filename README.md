@@ -204,6 +204,7 @@ Each experiment also has its own target:
 | `make builds` | `results/builds.csv` | recall and hit rates over 20 fresh index builds in a scratch table (your `chunks` table is not changed) |
 | `make m-sweep` | `results/m_sweep.csv` | recall, time, insert cost and size for HNSW `M` 6, 16, 32, 10 scratch builds each |
 | `make diversity` | `results/diversity.csv` | plain top 5 vs one passage per article: hit@5, verdicts, fixed/broke, 2 runs |
+| `make intervals` | `results/intervals.csv` | 95% bootstrap intervals over the 60 questions (runs 3 and 4) and over the 20 builds; reads the committed files, no database |
 | `make charts` | `img/*.png` | redraws the four charts below from the committed `results/*.csv` |
 | `make traps` | `results/traps.csv` | which ways of writing the search lose the index, and the cost of a vector passed as text, 2 runs |
 | `make restart-effect` | `results/restart_effect.csv` | recall in consecutive passes after a server restart, plain, after a wide warm-up and with the smallest cache, 2 runs (restarts the container) |
@@ -717,6 +718,13 @@ medians of the database query only, after a warm-up pass, without embedding the 
 | Exact search, median | 7.11 ms | 6.52 ms |
 | Correct article in top 1 / top 5 (index) | 0.500 / 0.767 | 0.500 / 0.767 |
 
+How sure these figures are: 95% bootstrap intervals over the 60 questions
+([results/intervals.csv](results/intervals.csv), `make intervals`) are 0.853 to 0.950 for
+recall@10, 0.367 to 0.633 for top 1 and 0.650 to 0.867 for top 5, the same in both runs. With 60
+questions, a difference of a few points between two hit rates is within this noise. The median
+times are tighter: 0.737 to 0.897 ms and 0.595 to 0.678 ms for the index, 6.677 to 9.046 ms and
+6.396 to 6.659 ms for the exact search (run 3, run 4).
+
 The index was about 9 to 10 times faster and returned about 90% of the exact top 10 **on this
 build**. Over 20 other builds, the same measurement ranged from 0.870 to 0.955 (next section).
 Each column is one `make eval NAME=...` run, one row per question.
@@ -745,7 +753,9 @@ For each build, the 60 questions are scored as in section 3. 10 builds per run, 
 | 20 (default) | 0.928 (0.023) | 0.870 to 0.955 | 0.751 | 0.717 to 0.767 |
 | 40 | 0.970 (0.010) | 0.945 to 0.985 | 0.765 | 0.750 to 0.783 |
 
-Raw data: [results/builds.csv](results/builds.csv).
+Raw data: [results/builds.csv](results/builds.csv). The mean recall@10 of a fresh build at the
+default ef 20 has a 95% bootstrap interval of 0.917 to 0.937 over these 20 builds
+([results/intervals.csv](results/intervals.csv)).
 
 - A single recall figure is one draw. The 0.905 in section 3 is inside the range, but a reader who
   runs `make setup` gets a build of their own and will see a different value.
@@ -947,6 +957,9 @@ The effect of the first two on search quality is not measured yet.
 5. Every query vector is converted to MariaDB's binary format once, before timing. Each timed pass
    follows an untimed warm-up pass; times are medians; every experiment ran at least twice, and a
    prediction was written down before the `ef_search` sweep and the filtered-search experiment.
+   The headline evaluation figures also get 95% percentile bootstrap intervals over the questions
+   and over the builds ([quantrag/intervals.py](quantrag/intervals.py), 10,000 resamples, fixed
+   seed).
 
 ## Why MariaDB
 

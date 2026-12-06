@@ -1,4 +1,4 @@
-.PHONY: setup setup-sql db user schema ingest links questions search eval atlas sweep filters builds m-sweep diversity join-path traps restart-effect native-cost deletes concurrency mechanisms search-light onnx-check examples charts check-numbers reproduce test test-db clean
+.PHONY: setup setup-sql db user schema ingest links questions search eval atlas sweep filters builds m-sweep diversity join-path traps restart-effect native-cost deletes concurrency mechanisms search-light onnx-check examples charts check-numbers intervals reproduce test test-db clean
 
 VENV = .venv
 PY = $(VENV)/bin/python
@@ -169,6 +169,11 @@ clean:
 charts: $(VENV)
 	$(PY) -m pip install -q -r requirements-dev.txt
 	$(PY) -m scripts.make_charts
+
+# 95% bootstrap intervals for the evaluation figures, from the committed per-question results
+# (results/run3.csv, run4.csv, builds.csv): no database, no model
+intervals: $(SQL_VENV)
+	$(SQL_PY) -m quantrag.intervals
 
 # README numbers that no results value matches directly: a checklist for the proofread
 check-numbers: $(VENV)
