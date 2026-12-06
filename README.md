@@ -96,7 +96,9 @@ Requirements: Linux, Docker with Compose (v2, for `up --wait`), Python 3.12 with
 `make`. A fresh clone has not been tested yet. We have not tried macOS or Windows. Setup uses only
 those tools plus `grep` and `printf` in the Makefile, so macOS with Docker Desktop, or Windows
 inside WSL 2, may work unchanged; on Windows outside WSL, `make` and the `.venv/bin/python` paths
-will not.
+will not. On macOS, [requirements.txt](requirements.txt) installs PyTorch's plain build, because
+its CPU-only `+cpu` build exists only for Linux and Windows. PyTorch 2.15 has no build for Intel
+Macs at all: there, use `make setup-sql` and `make search-light`, which need no PyTorch.
 
 ```bash
 git clone https://github.com/rebekacaka/-mariadb-quant-vector-rag.git quantrag
