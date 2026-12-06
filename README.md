@@ -11,6 +11,16 @@ the project sets out to measure where this kind of search gets confused, and whi
 Developed against **MariaDB 11.8.9** (Docker image `mariadb:11.8`), Python 3.12, embedding model
 `BAAI/bge-small-en-v1.5` (384 dimensions).
 
+## Start here
+
+Three ways in, the lightest first. Requirements are in [Setup](#setup).
+
+| You want to | Run | Then read |
+|---|---|---|
+| Learn vector search in plain SQL, without Python models | `make setup-sql`, then `make examples` | [Learn vector search in MariaDB](#learn-vector-search-in-mariadb): each step is one statement and its output |
+| Ask your own questions | `make setup`, then `make search Q="..."`; or, after `make setup-sql`, `make search-light Q="..."` (no PyTorch) | [Ask one question](#ask-one-question), for the flags |
+| Check our findings | `make reproduce` on a loaded database | [What we found](#what-we-found) and [Method](#method) |
+
 ## Headline results
 
 - **A filter in the same statement lost no recall in our runs.** With `WHERE a.category = ?`,
