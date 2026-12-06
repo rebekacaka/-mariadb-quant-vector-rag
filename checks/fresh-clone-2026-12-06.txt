@@ -1,0 +1,760 @@
+# Terminal log of the fresh-clone check of 2026-12-06, recorded with `script`.
+# Trimmed for reading: terminal colour codes and progress-bar lines (git transfer
+# counters, Docker start spinner, download bars) were removed; nothing else was changed.
+# Each pasted block of commands appears twice: once as typed, once echoed by the shell.
+
+Script started on 2026-12-06 16:21:17+01:00 [TERM="xterm-256color" TTY="/dev/pts/5" COLUMNS="80" LINES="24"]
+~$ date; lsb_release -ds; uname -m; docker --version; docker compose version; python3 --version; make --version | head -1; git --version
+~$ date; lsb_release -ds; uname -m; docker --version; docker compose version; python3 --version; make --version | head -1; git --version
+
+Sun Dec  6 04:21:26 PM CET 2026
+No LSB modules are available.
+Ubuntu 24.04.5 LTS
+x86_64
+Docker version 29.9.3, build 5457199
+Docker Compose version v5.7.0
+Python 3.12.3
+GNU Make 4.3
+git version 2.43.0
+~$ docker ps -a --filter name=quantrag-db --format '{{.Names}}'
+
+ss -ltn | grep 3307
+
+ls ~/.cache/huggingface
+~$ docker ps -a --filter name=quantrag-db --format '{{.Names}}'
+
+ss -ltn | grep 3307
+
+ls ~/.cache/huggingface
+
+ls: cannot access '/home/t5check/.cache/huggingface': No such file or directory
+~$ git clone https://github.com/rebekacaka/-mariadb-quant-vector-rag.git quantrag
+
+cd quantrag
+
+time make setup
+
+time make search Q="what is value at risk"git clone https://github.com/rebekacaka/-mariadb-quant-vector-rag.git quantrag
+
+cd quantrag
+
+time make setup
+
+time make search Q="what is value at risk"
+
+Cloning into 'quantrag'...
+remote: Enumerating objects: 687, done.
+remote: Total 687 (delta 421), reused 613 (delta 348), pack-reused 0 (from 0)
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+Looking in indexes: https://pypi.org/simple, https://download.pytorch.org/whl/cpu
+Ignoring torch: markers 'sys_platform == "darwin"' don't match your environment
+Installing collected packages: mpmath, typing-extensions, truststore, tqdm, threadpoolctl, sympy, shellingham, setuptools, safetensors, regex, pyyaml, PyMySQL, pygments, packaging, numpy, networkx, narwhals, mdurl, MarkupSafe, idna, hf-xet, h11, fsspec, filelock, cloudpickle, click, annotated-types, annotated-doc, typing-inspection, scipy, pydantic-core, markdown-it-py, joblib, jinja2, httpcore2, anyio, torch, scikit-learn, rich, pydantic, httpx2, typer, huggingface-hub, tokenizers, transformers, sentence-transformers
+Successfully installed MarkupSafe-3.0.4 PyMySQL-1.2.3 annotated-doc-0.0.7 annotated-types-0.8.0 anyio-4.16.0 click-8.5.1 cloudpickle-3.1.3 filelock-4.3.3 fsspec-2026.9.0 h11-0.16.0 hf-xet-1.8.0 httpcore2-2.18.0 httpx2-2.18.0 huggingface-hub-2.6.0 idna-3.21 jinja2-3.1.6 joblib-1.6.0 markdown-it-py-4.3.0 mdurl-0.1.2 mpmath-1.3.0 narwhals-2.30.0 networkx-3.7 numpy-2.5.5 packaging-26.4 pydantic-2.14.4 pydantic-core-2.50.5 pygments-2.21.0 pyyaml-6.0.4 regex-2026.12.2 rich-15.0.0 safetensors-0.8.0 scikit-learn-1.9.1 scipy-1.18.1 sentence-transformers-6.2.0 setuptools-84.2.1 shellingham-1.5.4 sympy-1.14.0 threadpoolctl-3.8.0 tokenizers-0.23.3 torch-2.15.0+cpu tqdm-4.70.1 transformers-5.22.1 truststore-0.10.5 typer-0.29.3 typing-extensions-4.16.0 typing-inspection-0.4.5
+touch .venv
+cp .env.example .env
+docker compose up -d --wait
+ ✔ Network quantrag_default Created                                         0.0s
+ ✔ Volume quantrag_dbdata   Created                                         0.0s
+
+ ✔ Container quantrag-db    Healthy                                        11.1s
+.venv/bin/python -m quantrag.app_user
+user 'quantrag': SELECT, INSERT, UPDATE, DELETE, CREATE, DROP, ALTER, INDEX, REFERENCES on quantrag.* and quantrag_test.*
+docker compose exec -T db sh -c 'mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" "$MARIADB_DATABASE"' < sql/01_schema.sql
+docker compose exec -T db sh -c 'mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" "$MARIADB_DATABASE"' < sql/02_word_count_index.sql
+.venv/bin/python -m quantrag.ingest
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+
+[transformers] Token indices sequence length is longer than the specified maximum sequence length for this model (832 > 512). Running this sequence through the model will result in indexing errors
+Black–Scholes model 47
+Option (finance) 51
+Call option 2
+Put option 11
+Binomial options pricing model 9
+Greeks (finance) 37
+Delta neutral 4
+Implied volatility 16
+Volatility (finance) 16
+Volatility smile 14
+Put–call parity 13
+Futures contract 45
+Forward contract 22
+Swap (finance) 26
+Interest rate swap 15
+Credit default swap 77
+Forward rate agreement 8
+Convertible bond 37
+Barrier option 9
+Asian option 10
+Option style 40
+Exotic option 6
+Heston model 9
+Local volatility 17
+SABR volatility model 10
+Black model 17
+Vasicek model 6
+Cox–Ingersoll–Ross model 9
+Hull–White model 9
+Risk-neutral measure 13
+Arbitrage 45
+Arbitrage pricing theory 15
+Fundamental theorem of asset pricing 4
+Girsanov theorem 13
+Feynman–Kac formula 21
+Monte Carlo methods in finance 23
+Hedge (finance) 31
+Margin (finance) 19
+Moneyness 22
+Dividend 29
+Short (finance) 55
+Leverage (finance) 17
+Exercise (options) 8
+Value at risk 31
+Expected shortfall 28
+Coherent risk measure 22
+Tail risk 8
+Stress test (financial) 8
+Backtesting 5
+Credit risk 10
+Market risk 9
+Liquidity risk 21
+Operational risk 14
+Basel III 23
+Systematic risk 13
+Specific risk 2
+Beta (finance) 14
+Drawdown (economics) 9
+Risk management 49
+Financial risk 17
+Credit rating 8
+Copula (statistics) 35
+Extreme value theory 9
+Fat-tailed distribution 6
+Black swan theory 11
+Kelly criterion 25
+Autoregressive conditional heteroskedasticity 16
+Risk measure 7
+Default (finance) 9
+Basel II 20
+Modern portfolio theory 41
+Capital asset pricing model 19
+Efficient frontier 4
+Sharpe ratio 12
+Sortino ratio 6
+Treynor ratio 3
+Jensen's alpha 4
+Information ratio 6
+Alpha (finance) 8
+Diversification (finance) 21
+Black–Litterman model 4
+Risk parity 15
+Fama–French three-factor model 8
+Efficient-market hypothesis 24
+Capital market line 3
+Security market line 4
+Harry Markowitz 10
+Post-modern portfolio theory 14
+Asset allocation 21
+Rebalancing investments 8
+Smart beta 4
+Momentum investing 6
+Factor investing 8
+Portfolio optimization 14
+Hedge fund 80
+Mutual fund 31
+Exchange-traded fund 15
+Active management 11
+Passive management 19
+Brownian motion 32
+Wiener process 65
+Geometric Brownian motion 8
+Itô's lemma 20
+Itô calculus 28
+Stochastic calculus 6
+Stochastic differential equation 27
+Markov chain 66
+Poisson point process 82
+Ornstein–Uhlenbeck process 15
+Lévy process 9
+Random walk 37
+Martingale (probability theory) 22
+Stochastic volatility 13
+Central limit theorem 35
+Law of large numbers 27
+Normal distribution 87
+Log-normal distribution 44
+Monte Carlo method 51
+Variance reduction 4
+Stochastic process 78
+Jump process 4
+Mean reversion (finance) 3
+Cointegration 11
+Time series 34
+Kalman filter 69
+Bootstrapping (statistics) 56
+Maximum likelihood estimation 43
+Autocorrelation 38
+Market microstructure 9
+Order book 9
+Bid–ask spread 8
+Market maker 12
+Market liquidity 9
+High-frequency trading 42
+Algorithmic trading 55
+Slippage (finance) 5
+Dark pool 25
+Order (exchange) 27
+Pairs trade 8
+Statistical arbitrage 13
+Quantitative analysis (finance) 24
+Market impact 7
+Price discovery 7
+Almgren–Chriss model 7
+Mathematical finance 10
+Financial engineering 6
+Flash crash 9
+Stock market 52
+Stock exchange 37
+Over-the-counter (finance) 8
+Clearing house (finance) 9
+Technical analysis 43
+Behavioral economics 46
+Behavioural finance 16
+Central limit order book 2
+Inflation 67
+Deflation 44
+Stagflation 31
+Monetary policy 54
+Fiscal policy 18
+Interest rate 25
+Yield curve 33
+Quantitative easing 52
+Central bank 47
+Gross domestic product 46
+Unemployment 78
+Phillips curve 33
+Taylor rule 17
+Money supply 29
+Exchange rate 36
+Purchasing power parity 36
+Balance of payments 53
+Business cycle 46
+Recession 65
+Keynesian economics 72
+Monetarism 12
+Aggregate demand 18
+IS–LM model 18
+Real interest rate 12
+Nominal interest rate 8
+Fisher equation 5
+Time value of money 31
+Net present value 37
+Discounting 10
+Bond (finance) 41
+Yield to maturity 13
+Duration (finance) 58
+Bond convexity 9
+Yield spread 3
+Risk-free rate 7
+Libor 32
+SOFR 7
+Supply and demand 31
+Opportunity cost 19
+Great Recession 57
+Black Monday (1987) 37
+2008 financial crisis 113
+Long-Term Capital Management 35
+Bretton Woods system 78
+Gold standard 74
+Hyperinflation 51
+Moral hazard 25
+Adverse selection 24
+Game theory 78
+chunks inserted: 5103
+chunks over the token limit: 194
+.venv/bin/python -m quantrag.links
+5847 edges between corpus articles; article_links now has 5847 rows
+.venv/bin/python -m quantrag.load_questions
+questions loaded: 60 | skipped (review=removed): 0
+
+real	9m11.917s
+user	25m44.658s
+sys	1m39.313s
+.venv/bin/python -m quantrag.search "what is value at risk"
+
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+0.175  Value at risk > Introduction
+       Value at risk > Introduction Value at risk (VaR) is a measure of the risk of loss of investment/capital. It estimates how much a set of investments might lose (with a given probability), given normal
+0.211  Coherent risk measure > Average value at risk
+       Coherent risk measure > Average value at risk The average value at risk (sometimes called expected shortfall or conditional value-at-risk or [formula] {\displaystyle AVaR} ) is a coherent risk measure
+0.226  Value at risk > Mathematical definition
+       Value at risk > Mathematical definition Nassim Taleb has labeled this assumption, "charlatanism". On the other hand, many academics prefer to assume a well-defined distribution, albeit usually one wit
+0.239  Value at risk > Definition
+       Value at risk > Definition For instance, assume someone makes a bet that flipping a coin seven times will not give seven heads. The terms are that he wins $100 if this does not happen (with probabilit
+0.249  Tail risk > Measures
+       Tail risk > Measures Tail risk is very difficult to measure as tail events happen infrequently and with various impact. The most popular tail risk measures include conditional value-at-risk (CVaR) and
+
+real	0m6.045s
+user	0m5.726s
+sys	0m0.459s
+~/quantrag$ 
+
+~/quantrag$ 
+
+~/quantrag$ time make test
+
+time make test-db
+
+make questions
+
+time make eval NAME=freshclone
+
+make examples
+
+time make search-light Q="what is value at risk"time make test
+
+time make test-db
+
+make questions
+
+time make eval NAME=freshclone
+
+make examples
+
+time make search-light Q="what is value at risk"
+
+.venv/bin/python -m pip install -r requirements-dev.txt
+Installing collected packages: tzdata, pyparsing, pluggy, pillow, nodeenv, kiwisolver, iniconfig, fonttools, cycler, contourpy, python-dateutil, pytest, pyright, matplotlib
+Successfully installed contourpy-1.4.0 cycler-0.12.1 fonttools-4.69.1 iniconfig-2.3.1 kiwisolver-1.5.1 matplotlib-3.11.2 nodeenv-1.12.0 pillow-13.0.0 pluggy-1.7.0 pyparsing-3.3.3 pyright-1.1.414 pytest-9.2.0 python-dateutil-4.0.0 tzdata-2026.6
+.venv/bin/python -m pytest tests -m "not db" -v
+=================================== test session starts ===================================
+platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0 -- /home/t5check/quantrag/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /home/t5check/quantrag
+configfile: pytest.ini
+plugins: anyio-4.16.0
+collecting ...
+collected 117 items / 23 deselected / 94 selected
+
+tests/test_app_user.py::test_values_are_bound_never_written_into_the_sql PASSED     [  1%]
+tests/test_app_user.py::test_revoke_comes_before_the_grants PASSED                  [  2%]
+tests/test_app_user.py::test_grants_cover_the_project_databases_only PASSED         [  3%]
+tests/test_app_user.py::test_both_grants_hold_exactly_the_same_privileges PASSED    [  4%]
+tests/test_chunking.py::test_formula_residue_becomes_marker PASSED                  [  5%]
+tests/test_chunking.py::test_heading_does_not_swallow_its_paragraph PASSED          [  6%]
+tests/test_chunking.py::test_over_long_heading_is_kept_as_text PASSED               [  7%]
+tests/test_chunking.py::test_chunks_respect_word_limit PASSED                       [  8%]
+tests/test_chunking.py::test_reference_sections_are_skipped PASSED                  [  9%]
+tests/test_chunking.py::test_short_run_keeps_a_paragraph_break PASSED               [ 10%]
+tests/test_chunking.py::test_reappearing_heading_is_a_separate_group PASSED         [ 11%]
+tests/test_chunking.py::test_long_paragraph_is_split_at_sentence_ends PASSED        [ 12%]
+tests/test_chunking.py::test_chunk_text_starts_with_title_and_section PASSED        [ 13%]
+tests/test_chunking.py::test_vector_text_format PASSED                              [ 14%]
+tests/test_corpus.py::test_titles_under_a_theme_line_get_that_theme PASSED          [ 15%]
+tests/test_corpus.py::test_title_list_skips_theme_lines_and_blanks PASSED           [ 17%]
+tests/test_db_env.py::test_reads_values_and_skips_comments PASSED                   [ 18%]
+tests/test_db_env.py::test_shell_value_wins PASSED                                  [ 19%]
+tests/test_db_env.py::test_missing_file_is_not_an_error PASSED                      [ 20%]
+tests/test_db_env.py::test_application_user_is_the_default PASSED                   [ 21%]
+tests/test_db_env.py::test_admin_connects_as_root PASSED                            [ 22%]
+tests/test_db_env.py::test_missing_application_password_names_the_variable PASSED   [ 23%]
+tests/test_labels.py::test_removed_row_is_skipped PASSED                            [ 24%]
+tests/test_labels.py::test_hand_typed_variants_are_skipped PASSED                   [ 25%]
+tests/test_labels.py::test_kept_rows_are_loaded PASSED                              [ 26%]
+tests/test_labels.py::test_file_without_review_column_loads_every_row PASSED        [ 27%]
+tests/test_labels.py::test_empty_cell_read_as_none_loads_the_row PASSED             [ 28%]
+tests/test_links.py::test_keeps_only_links_between_corpus_articles PASSED           [ 29%]
+tests/test_links.py::test_drops_self_links_and_duplicates PASSED                    [ 30%]
+tests/test_links.py::test_ignores_sources_outside_the_corpus PASSED                 [ 31%]
+tests/test_metrics.py::test_first_position_starts_at_one PASSED                     [ 32%]
+tests/test_metrics.py::test_first_position_missing_article PASSED                   [ 34%]
+tests/test_metrics.py::test_rival_ahead_is_confused PASSED                          [ 35%]
+tests/test_metrics.py::test_correct_ahead_is_found PASSED                           [ 36%]
+tests/test_metrics.py::test_outside_top_five_is_missed PASSED                       [ 37%]
+tests/test_metrics.py::test_rival_outside_top_five_is_missed PASSED                 [ 38%]
+tests/test_metrics.py::test_overlap_recall PASSED                                   [ 39%]
+tests/test_metrics.py::test_spread PASSED                                           [ 40%]
+tests/test_metrics.py::test_spread_of_nothing_is_an_error PASSED                    [ 41%]
+tests/test_metrics.py::test_one_per_article_keeps_each_article_at_its_best_rank PASSED [ 42%]
+tests/test_metrics.py::test_sign_test PASSED                                        [ 43%]
+tests/test_onnx_embedding.py::test_cls_vector_is_scaled_to_length_one PASSED        [ 44%]
+tests/test_onnx_embedding.py::test_a_zero_vector_is_refused PASSED                  [ 45%]
+tests/test_onnx_embedding.py::test_checksum_of_a_file PASSED                        [ 46%]
+tests/test_onnx_embedding.py::test_a_file_with_the_expected_checksum_is_accepted PASSED [ 47%]
+tests/test_onnx_embedding.py::test_a_changed_file_is_refused PASSED                 [ 48%]
+tests/test_onnx_embedding.py::test_auto_prefers_sentence_transformers_when_installed PASSED [ 50%]
+tests/test_onnx_embedding.py::test_an_explicit_embedder_is_kept PASSED              [ 51%]
+tests/test_onnx_embedding.py::test_embedder_flag_defaults_to_auto PASSED            [ 52%]
+tests/test_onnx_embedding.py::test_an_unknown_embedder_is_a_usage_error PASSED      [ 53%]
+tests/test_queries.py::test_parameter_counts_match_the_statements PASSED            [ 54%]
+tests/test_queries.py::test_exact_differs_from_index_only_by_ignore_index PASSED    [ 55%]
+tests/test_queries.py::test_absent_filters_are_bound_as_null PASSED                 [ 56%]
+tests/test_queries.py::test_parameter_order PASSED                                  [ 57%]
+tests/test_queries.py::test_diverse_needs_at_least_k_candidates PASSED              [ 58%]
+tests/test_queries.py::test_oversample_needs_at_least_k_candidates PASSED           [ 59%]
+tests/test_queries.py::test_no_statement_rounds_the_sort_key PASSED                 [ 60%]
+tests/test_queries.py::test_plan_reading PASSED                                     [ 61%]
+tests/test_runs.py::test_no_run_name_gives_the_default_file PASSED                  [ 62%]
+tests/test_runs.py::test_run_name_is_appended PASSED                                [ 63%]
+tests/test_runs.py::test_safe_names_are_accepted PASSED                             [ 64%]
+tests/test_runs.py::test_unsafe_names_are_refused[../README] PASSED                 [ 65%]
+tests/test_runs.py::test_unsafe_names_are_refused[a/b] PASSED                       [ 67%]
+tests/test_runs.py::test_unsafe_names_are_refused[run 2] PASSED                     [ 68%]
+tests/test_runs.py::test_unsafe_names_are_refused[run.2] PASSED                     [ 69%]
+tests/test_runs.py::test_unsafe_names_are_refused[] PASSED                          [ 70%]
+tests/test_runs.py::test_unsafe_names_are_refused[aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa] PASSED [ 71%]
+tests/test_runs.py::test_unsafe_names_are_refused[x;rm] PASSED                      [ 72%]
+tests/test_runs.py::test_unsafe_name_is_refused_in_a_path PASSED                    [ 73%]
+tests/test_search_args.py::test_defaults PASSED                                     [ 74%]
+tests/test_search_args.py::test_all_flags PASSED                                    [ 75%]
+tests/test_search_args.py::test_one_filter_is_enough_to_be_filtered PASSED          [ 76%]
+tests/test_search_args.py::test_hybrid_mode PASSED                                  [ 77%]
+tests/test_search_args.py::test_empty_question_is_a_usage_error PASSED              [ 78%]
+tests/test_search_args.py::test_bad_k_is_refused[0] PASSED                          [ 79%]
+tests/test_search_args.py::test_bad_k_is_refused[101] PASSED                        [ 80%]
+tests/test_search_args.py::test_bad_k_is_refused[-1] PASSED                         [ 81%]
+tests/test_search_args.py::test_bad_k_is_refused[five] PASSED                       [ 82%]
+tests/test_search_args.py::test_negative_min_words_is_refused PASSED                [ 84%]
+tests/test_search_args.py::test_unknown_mode_and_strategy_are_refused PASSED        [ 85%]
+tests/test_search_args.py::test_diverse_mode PASSED                                 [ 86%]
+tests/test_search_args.py::test_diverse_refuses_filters_and_k_above_its_candidates PASSED [ 87%]
+tests/test_search_args.py::test_linked_from_is_a_filter PASSED                      [ 88%]
+tests/test_search_args.py::test_hybrid_with_a_filter_is_refused PASSED              [ 89%]
+tests/test_search_errors.py::test_a_missing_setting_is_named PASSED                 [ 90%]
+tests/test_vector_file.py::test_round_trip_is_byte_exact PASSED                     [ 91%]
+tests/test_vector_file.py::test_same_vectors_give_the_same_file PASSED              [ 92%]
+tests/test_vector_file.py::test_other_passage_texts_are_refused PASSED              [ 93%]
+tests/test_vector_file.py::test_a_different_passage_count_is_refused PASSED         [ 94%]
+tests/test_vector_file.py::test_a_truncated_vector_file_is_refused PASSED           [ 95%]
+tests/test_vector_file.py::test_writing_a_vector_of_the_wrong_length_is_refused PASSED [ 96%]
+tests/test_vector_file.py::test_moving_text_between_passages_changes_the_digest PASSED [ 97%]
+tests/test_vector_file.py::test_manifest_records_model_and_count PASSED             [ 98%]
+tests/test_vector_file.py::test_ingest_imports_without_the_model PASSED             [100%]
+
+============================ 94 passed, 23 deselected in 0.32s ============================
+
+real	0m12.692s
+user	0m6.807s
+sys	0m0.754s
+docker compose up -d --wait
+
+ ✔ Container quantrag-db Healthy                                                       0.5s
+.venv/bin/python -m quantrag.app_user
+user 'quantrag': SELECT, INSERT, UPDATE, DELETE, CREATE, DROP, ALTER, INDEX, REFERENCES on quantrag.* and quantrag_test.*
+.venv/bin/python -m pip install -q -r requirements-dev.txt
+.venv/bin/python -m pytest tests/test_db.py -m db -v
+=================================== test session starts ===================================
+platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0 -- /home/t5check/quantrag/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /home/t5check/quantrag
+configfile: pytest.ini
+plugins: anyio-4.16.0
+collecting ...
+collected 23 items
+
+tests/test_db.py::test_vector_search_uses_the_index PASSED                          [  4%]
+tests/test_db.py::test_ignore_index_switches_it_off PASSED                          [  8%]
+tests/test_db.py::test_rounded_sort_key_does_not_use_the_index PASSED               [ 13%]
+tests/test_db.py::test_diverse_search_uses_the_index PASSED                         [ 17%]
+tests/test_db.py::test_a_passage_is_its_own_nearest_neighbour PASSED                [ 21%]
+tests/test_db.py::test_filtered_search_returns_only_admitted_rows PASSED            [ 26%]
+tests/test_db.py::test_linked_from_keeps_only_linked_articles PASSED                [ 30%]
+tests/test_db.py::test_oversampling_can_return_fewer_rows PASSED                    [ 34%]
+tests/test_db.py::test_diverse_search_names_each_article_once PASSED                [ 39%]
+tests/test_db.py::test_hybrid_search_ranks_the_keyword_match_first PASSED           [ 43%]
+tests/test_db.py::test_an_article_with_passages_cannot_be_deleted PASSED            [ 47%]
+tests/test_db.py::test_deleting_passages_directly_keeps_the_index_answering PASSED  [ 52%]
+tests/test_db.py::test_rollback_leaves_nothing_behind PASSED                        [ 56%]
+tests/test_db.py::test_an_article_used_as_ground_truth_cannot_be_deleted PASSED     [ 60%]
+tests/test_db.py::test_deleting_a_rival_keeps_the_question PASSED                   [ 65%]
+tests/test_db.py::test_a_snapshot_vector_bound_as_bytes_is_stored_unchanged PASSED  [ 69%]
+tests/test_db.py::test_a_vector_of_the_wrong_dimension_is_refused PASSED            [ 73%]
+tests/test_db.py::test_the_application_user_cannot_change_server_settings PASSED    [ 78%]
+tests/test_db.py::test_the_application_user_cannot_read_the_server_user_table PASSED [ 82%]
+tests/test_db.py::test_another_sessions_uncommitted_passage_is_not_found[REPEATABLE READ] PASSED [ 86%]
+tests/test_db.py::test_another_sessions_uncommitted_passage_is_not_found[READ COMMITTED] PASSED [ 91%]
+tests/test_db.py::test_a_repeatable_read_snapshot_hides_a_passage_committed_later PASSED [ 95%]
+tests/test_db.py::test_another_sessions_uncommitted_delete_still_finds_the_passages PASSED [100%]
+
+=================================== 23 passed in 0.47s ====================================
+
+real	0m2.131s
+user	0m1.257s
+sys	0m0.114s
+docker compose up -d --wait
+
+ ✔ Container quantrag-db Healthy                                                       0.5s
+.venv/bin/python -m quantrag.app_user
+user 'quantrag': SELECT, INSERT, UPDATE, DELETE, CREATE, DROP, ALTER, INDEX, REFERENCES on quantrag.* and quantrag_test.*
+.venv/bin/python -m quantrag.load_questions
+questions loaded: 60 | skipped (review=removed): 0
+docker compose up -d --wait
+
+ ✔ Container quantrag-db Healthy                                                       0.5s
+.venv/bin/python -m quantrag.evaluate freshclone
+
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+acronym       n=12 recall=0.842 hit1=0.333 hit5=0.500 index_ms=0.4 exact_ms=4.0
+definition    n=12 recall=0.925 hit1=0.583 hit5=0.833 index_ms=0.4 exact_ms=4.1
+direction     n=12 recall=0.950 hit1=0.333 hit5=0.583 index_ms=0.5 exact_ms=4.1
+near_synonym  n=12 recall=0.933 hit1=0.417 hit5=0.667 index_ms=0.4 exact_ms=4.0
+polysemy      n=12 recall=0.933 hit1=0.750 hit5=1.000 index_ms=0.3 exact_ms=4.1
+ALL           n=60 recall=0.917 hit1=0.483 hit5=0.717 index_ms=0.4 exact_ms=4.1
+
+real	0m6.753s
+user	0m6.969s
+sys	0m0.451s
+docker compose up -d --wait
+
+ ✔ Container quantrag-db Healthy                                                       0.5s
+docker compose exec -T db sh -c 'mariadb -u"$MARIADB_USER" -p"$MARIADB_PASSWORD" --default-character-set=utf8mb4 --table --verbose "$MARIADB_DATABASE"' < sql/examples.sql > results/examples.txt
+cat results/examples.txt
+--------------
+SELECT chunk_id, LEFT(VEC_ToText(embedding), 60) AS first_numbers
+FROM chunks ORDER BY chunk_id LIMIT 1
+--------------
+
++----------+--------------------------------------------------------------+
+| chunk_id | first_numbers                                                |
++----------+--------------------------------------------------------------+
+|        1 | [-0.0295707,-0.0140064,-0.0596667,0.0463206,-0.0273069,-0.01 |
++----------+--------------------------------------------------------------+
+--------------
+SET @q = (SELECT c.embedding FROM chunks c
+          JOIN articles a ON a.article_id = c.article_id
+          WHERE a.title = 'Implied volatility' AND c.chunk_index = 0)
+--------------
+
+--------------
+SELECT a.title, n.section, ROUND(n.distance, 3) AS distance
+FROM (SELECT article_id, section, VEC_DISTANCE_COSINE(embedding, @q) AS distance
+      FROM chunks ORDER BY distance LIMIT 5) AS n
+JOIN articles a ON a.article_id = n.article_id
+ORDER BY n.distance
+--------------
+
++--------------------+----------------------------------------------+----------+
+| title              | section                                      | distance |
++--------------------+----------------------------------------------+----------+
+| Implied volatility | Introduction                                 |    0.000 |
+| Implied volatility | Definition                                   |    0.137 |
+| Implied volatility | As a measure of relative value               |    0.142 |
+| Volatility smile   | Implied volatility and historical volatility |    0.144 |
+| Implied volatility | As a price                                   |    0.147 |
++--------------------+----------------------------------------------+----------+
+--------------
+EXPLAIN SELECT chunk_id, VEC_DISTANCE_COSINE(embedding, @q) AS distance
+FROM chunks ORDER BY distance LIMIT 5
+--------------
+
++------+-------------+--------+-------+---------------+-----------+---------+------+------+-------+
+| id   | select_type | table  | type  | possible_keys | key       | key_len | ref  | rows | Extra |
++------+-------------+--------+-------+---------------+-----------+---------+------+------+-------+
+|    1 | SIMPLE      | chunks | index | NULL          | embedding | 1538    | NULL | 5    |       |
++------+-------------+--------+-------+---------------+-----------+---------+------+------+-------+
+--------------
+EXPLAIN SELECT a.title, VEC_DISTANCE_COSINE(c.embedding, @q) AS distance
+FROM chunks c JOIN articles a ON a.article_id = c.article_id
+ORDER BY distance LIMIT 5
+--------------
+
++------+-------------+-------+-------+---------------+------------+---------+-----------------------+------+----------------------------------------------+
+| id   | select_type | table | type  | possible_keys | key        | key_len | ref                   | rows | Extra                                        |
++------+-------------+-------+-------+---------------+------------+---------+-----------------------+------+----------------------------------------------+
+|    1 | SIMPLE      | a     | index | PRIMARY       | title      | 1022    | NULL                  | 204  | Using index; Using temporary; Using filesort |
+|    1 | SIMPLE      | c     | ref   | article_id    | article_id | 4       | quantrag.a.article_id | 1    |                                              |
++------+-------------+-------+-------+---------------+------------+---------+-----------------------+------+----------------------------------------------+
+--------------
+EXPLAIN SELECT a.title, ROUND(VEC_DISTANCE_COSINE(c.embedding, @q), 3) AS distance
+FROM chunks c JOIN articles a ON a.article_id = c.article_id
+ORDER BY distance LIMIT 5
+--------------
+
++------+-------------+-------+-------+---------------+------------+---------+-----------------------+------+----------------------------------------------+
+| id   | select_type | table | type  | possible_keys | key        | key_len | ref                   | rows | Extra                                        |
++------+-------------+-------+-------+---------------+------------+---------+-----------------------+------+----------------------------------------------+
+|    1 | SIMPLE      | a     | index | PRIMARY       | title      | 1022    | NULL                  | 204  | Using index; Using temporary; Using filesort |
+|    1 | SIMPLE      | c     | ref   | article_id    | article_id | 4       | quantrag.a.article_id | 1    |                                              |
++------+-------------+-------+-------+---------------+------------+---------+-----------------------+------+----------------------------------------------+
+--------------
+SELECT a.title, c.section, ROUND(VEC_DISTANCE_COSINE(c.embedding, @q), 3) AS dist
+FROM chunks c JOIN articles a ON a.article_id = c.article_id
+WHERE a.category = 'risk'
+ORDER BY VEC_DISTANCE_COSINE(c.embedding, @q) LIMIT 5
+--------------
+
++---------------------+--------------------------------------------------------+-------+
+| title               | section                                                | dist  |
++---------------------+--------------------------------------------------------+-------+
+| Financial risk      | Market risk                                            | 0.294 |
+| Copula (statistics) | Quantitative finance                                   | 0.295 |
+| Market risk         | Measuring the potential loss amount due to market risk | 0.300 |
+| Beta (finance)      | Special cases                                          | 0.300 |
+| Financial risk      | Hedging                                                | 0.301 |
++---------------------+--------------------------------------------------------+-------+
+--------------
+ANALYZE SELECT a.title, c.section, ROUND(VEC_DISTANCE_COSINE(c.embedding, @q), 3) AS dist
+FROM chunks c JOIN articles a ON a.article_id = c.article_id
+WHERE a.category = 'risk'
+ORDER BY VEC_DISTANCE_COSINE(c.embedding, @q) LIMIT 5
+--------------
+
++------+-------------+-------+------+---------------+------------+---------+-----------------------+------+--------+----------+------------+----------------------------------------------+
+| id   | select_type | table | type | possible_keys | key        | key_len | ref                   | rows | r_rows | filtered | r_filtered | Extra                                        |
++------+-------------+-------+------+---------------+------------+---------+-----------------------+------+--------+----------+------------+----------------------------------------------+
+|    1 | SIMPLE      | a     | ALL  | PRIMARY       | NULL       | NULL    | NULL                  | 204  | 204.00 |   100.00 |      13.24 | Using where; Using temporary; Using filesort |
+|    1 | SIMPLE      | c     | ref  | article_id    | article_id | 4       | quantrag.a.article_id | 1    | 15.89  |   100.00 |     100.00 |                                              |
++------+-------------+-------+------+---------------+------------+---------+-----------------------+------+--------+----------+------------+----------------------------------------------+
+--------------
+SELECT COUNT(*) AS rows_left_of_5
+FROM (SELECT a.title, n.distance
+      FROM (SELECT article_id, VEC_DISTANCE_COSINE(embedding, @q) AS distance
+            FROM chunks ORDER BY distance LIMIT 20) AS n
+      JOIN articles a ON a.article_id = n.article_id
+      WHERE a.category = 'risk'
+      ORDER BY n.distance LIMIT 5) AS oversampled
+--------------
+
++----------------+
+| rows_left_of_5 |
++----------------+
+|              0 |
++----------------+
+--------------
+EXPLAIN SELECT c.chunk_id, VEC_DISTANCE_COSINE(c.embedding, @q) AS distance
+FROM chunks c
+WHERE c.word_count >= 200
+ORDER BY distance LIMIT 5
+--------------
+
++------+-------------+-------+-------+---------------+-----------+---------+------+------+-------------+
+| id   | select_type | table | type  | possible_keys | key       | key_len | ref  | rows | Extra       |
++------+-------------+-------+-------+---------------+-----------+---------+------+------+-------------+
+|    1 | SIMPLE      | c     | index | word_count    | embedding | 1538    | NULL | 33   | Using where |
++------+-------------+-------+-------+---------------+-----------+---------+------+------+-------------+
+--------------
+EXPLAIN SELECT c.chunk_id, VEC_DISTANCE_COSINE(c.embedding, @q) AS distance
+FROM chunks c IGNORE INDEX (embedding)
+WHERE c.word_count >= 200
+ORDER BY distance LIMIT 5
+--------------
+
++------+-------------+-------+-------+---------------+------------+---------+------+------+---------------------------------------+
+| id   | select_type | table | type  | possible_keys | key        | key_len | ref  | rows | Extra                                 |
++------+-------------+-------+-------+---------------+------------+---------+------+------+---------------------------------------+
+|    1 | SIMPLE      | c     | range | word_count    | word_count | 4       | NULL | 601  | Using index condition; Using filesort |
++------+-------------+-------+-------+---------------+------------+---------+------+------+---------------------------------------+
+--------------
+SET @text = 'implied volatility'
+--------------
+
+--------------
+WITH vec AS (
+  SELECT chunk_id, ROW_NUMBER() OVER (ORDER BY distance) AS pos
+  FROM (SELECT chunk_id, VEC_DISTANCE_COSINE(embedding, @q) AS distance
+        FROM chunks ORDER BY distance LIMIT 50) AS v
+),
+kw AS (
+  SELECT chunk_id, ROW_NUMBER() OVER (ORDER BY score DESC, chunk_id) AS pos
+  FROM (SELECT chunk_id, MATCH(chunk_text) AGAINST (@text) AS score
+        FROM chunks WHERE MATCH(chunk_text) AGAINST (@text)
+        ORDER BY score DESC, chunk_id LIMIT 50) AS k
+),
+fused AS (
+  SELECT chunk_id, SUM(1e0 / (60 + pos)) AS rrf
+  FROM (SELECT chunk_id, pos FROM vec
+        UNION ALL
+        SELECT chunk_id, pos FROM kw) AS both_lists
+  GROUP BY chunk_id
+)
+SELECT a.title, c.section, ROUND(fused.rrf, 4) AS rrf
+FROM fused
+JOIN chunks c ON c.chunk_id = fused.chunk_id
+JOIN articles a ON a.article_id = c.article_id
+ORDER BY fused.rrf DESC, fused.chunk_id
+LIMIT 5
+--------------
+
++-----------------------+----------------------------------------------+--------+
+| title                 | section                                      | rrf    |
++-----------------------+----------------------------------------------+--------+
+| Implied volatility    | Introduction                                 | 0.0323 |
+| Volatility smile      | Implied volatility and historical volatility | 0.0310 |
+| Black–Scholes model   | The volatility smile                         | 0.0306 |
+| Volatility (finance)  | Volatility terminology                       | 0.0303 |
+| Volatility smile      | Implied volatility surface                   | 0.0297 |
++-----------------------+----------------------------------------------+--------+
+--------------
+SELECT @@innodb_ft_min_token_size AS min_token_size,
+       (SELECT COUNT(*) FROM chunks WHERE MATCH(chunk_text) AGAINST ('IV')) AS match_finds,
+       (SELECT COUNT(*) FROM chunks WHERE chunk_text LIKE BINARY '% IV %') AS text_contains
+--------------
+
++----------------+-------------+---------------+
+| min_token_size | match_finds | text_contains |
++----------------+-------------+---------------+
+|              3 |           0 |             1 |
++----------------+-------------+---------------+
+--------------
+SELECT a.title, ranked.section, ROUND(ranked.distance, 3) AS distance
+FROM (
+    SELECT n.*, ROW_NUMBER() OVER (PARTITION BY n.article_id ORDER BY n.distance, n.chunk_id) AS rn
+    FROM (SELECT chunk_id, article_id, section, VEC_DISTANCE_COSINE(embedding, @q) AS distance
+          FROM chunks ORDER BY distance LIMIT 50) AS n
+) AS ranked
+JOIN articles a ON a.article_id = ranked.article_id
+WHERE ranked.rn = 1
+ORDER BY ranked.distance, ranked.chunk_id
+LIMIT 5
+--------------
+
++-----------------------+----------------------------------------------+----------+
+| title                 | section                                      | distance |
++-----------------------+----------------------------------------------+----------+
+| Implied volatility    | Introduction                                 |    0.000 |
+| Volatility smile      | Implied volatility and historical volatility |    0.144 |
+| Volatility (finance)  | Volatility terminology                       |    0.153 |
+| Black–Scholes model   | The volatility smile                         |    0.165 |
+| Option (finance)      | Stochastic volatility models                 |    0.211 |
++-----------------------+----------------------------------------------+----------+
+python3 -m venv .venv-sql
+.venv-sql/bin/python -m pip install -r requirements-sql.txt
+Installing collected packages: PyMySQL
+Successfully installed PyMySQL-1.2.3
+touch .venv-sql
+.venv-sql/bin/python -m pip install -q -r requirements-onnx.txt
+.venv-sql/bin/python -m quantrag.search --embedder onnx "what is value at risk"
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+
+0.175  Value at risk > Introduction
+       Value at risk > Introduction Value at risk (VaR) is a measure of the risk of loss of investment/capital. It estimates how much a set of investments might lose (with a given probability), given normal
+0.211  Coherent risk measure > Average value at risk
+       Coherent risk measure > Average value at risk The average value at risk (sometimes called expected shortfall or conditional value-at-risk or [formula] {\displaystyle AVaR} ) is a coherent risk measure
+0.226  Value at risk > Mathematical definition
+       Value at risk > Mathematical definition Nassim Taleb has labeled this assumption, "charlatanism". On the other hand, many academics prefer to assume a well-defined distribution, albeit usually one wit
+0.239  Value at risk > Definition
+       Value at risk > Definition For instance, assume someone makes a bet that flipping a coin seven times will not give seven heads. The terms are that he wins $100 if this does not happen (with probabilit
+0.249  Tail risk > Measures
+       Tail risk > Measures Tail risk is very difficult to measure as tail events happen infrequently and with various impact. The most popular tail risk measures include conditional value-at-risk (CVaR) and
+
+real	0m31.565s
+user	0m10.213s
+sys	0m1.731s
+~/quantrag$ column -s, -t results/freshclone.csv | head -5
+column -s, -t results/freshclone.csv | head -5
+
+question                                                                                                                                           category                                                                                                           recall                                                         hit1          hit5  margin                  exact_ms               index_ms
+
+Why does implied volatility plotted against strike curve upward at both ends instead of staying flat?                                              definition                                                                                                         1.0                                                            0             1     -0.008492061040324628   4.090894006367307      0.4579209999064915
+
+How do quants use a Kalman filter to estimate a hedge ratio between two assets that drifts over time?                                              definition                                                                                                         1.0                                                            1             1                             4.08259300456848       0.6123509956523776
+
+"If I have a real edge on a bet                                                                                                                     what fraction of my bankroll should I stake each time so my money grows fastest without going broke?"             definition                                                     0.7           1     1                                              4.184395002084784      0.5103470030007884
+
+"Why do risk-parity funds hold so many bonds and then use leverage                                                                                  and what exactly are they trying to equalize?"                                                                    definition                                                     1.0           1     1                                              4.1265499967266805     0.4075920005561784
+
+~/quantrag$ exit
+
+exit
+
+Script done on 2026-12-06 16:35:17+01:00 [COMMAND_EXIT_CODE="0"]
