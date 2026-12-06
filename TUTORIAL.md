@@ -10,10 +10,9 @@ them one at a time, open the SQL client:
 docker compose exec db sh -c 'mariadb -u"$MARIADB_USER" -p"$MARIADB_PASSWORD" --default-character-set=utf8mb4 quantrag'
 ```
 
-The plans and row counts below come from our database. A database built from a fresh clone chose a
-different plan for the statements of steps 4 and 5 (an exact search that returns the same rows),
-and we have not found why: see [the fresh-clone check](checks/fresh-clone-2026-12-06.md). Your
-plans may differ there; the rows returned should not.
+The plans and row counts below come from our database. Yours should show the same plans and return
+the same rows; the `rows` column of `EXPLAIN` is an estimate and can differ a little. If step 4
+shows `a` read first, see the end of step 4.
 
 Three ideas first:
 
@@ -96,14 +95,19 @@ FROM chunks c JOIN articles a ON a.article_id = c.article_id
 ORDER BY distance LIMIT 5;
 ```
 
-`key` is `embedding` for `c` on our build. That is the optimizer's choice, not a rule. On a fresh
-clone of this repository ([fresh-clone check](checks/fresh-clone-2026-12-06.md)) it chose a
-different plan for this statement, the next one and the `ANALYZE` in step 5: read `articles`
-first, then compute the distance of every passage of each article and sort them. That is an exact
-search, so the rows returned were the same. We do not know what made the optimizer choose
-differently. On our build, recomputing the table statistics (`ANALYZE TABLE`), giving scratch
-copies of the tables empty or wrong statistics, and restarting the server all left the index plan
-in place. Run the `EXPLAIN` on your own build to see which plan you get.
+`key` is `embedding` for `c`. That is the optimizer's choice, and it rests on the table
+statistics. Straight after a load, InnoDB's statistics of `chunks` can still be those of an almost
+empty table, about one passage per article. The optimizer then reads `articles` first and
+computes the distance of every passage of each article, for this statement, the next one and the
+`ANALYZE` in step 5. That is an exact search, so the rows are the same, but the index is not used.
+A fresh clone of this repository got that plan ([fresh-clone check](checks/fresh-clone-2026-12-06.md)),
+and waiting 30 seconds did not fix it; `ANALYZE TABLE` did
+([query traps](README.md#5-query-traps), `make plan-stats`). Setup now ends with it. If your
+database was loaded before that change, run:
+
+```sql
+ANALYZE TABLE articles, chunks;
+```
 
 Now round the distance in the alias the query sorts by:
 
@@ -140,7 +144,7 @@ Put `ANALYZE` in front of it to run it and see what was actually read. In our ru
 through `key = embedding` with `r_rows = 168`, and `r_filtered` for `a` was 2.98%: MariaDB walked
 the index from the nearest passage outwards and kept going until 5 passages from the `risk` theme
 had passed. That is why the filter costs no recall ([filtered search](README.md#2-filtered-search-in-one-statement)).
-(This is our build's plan; for the exact plan a fresh clone got, see step 4.)
+(With the statistics of a just-loaded table, `a` is read first instead: see the end of step 4.)
 
 ## 6. Filter after the search, and lose everything
 

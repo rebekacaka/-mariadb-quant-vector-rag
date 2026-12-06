@@ -42,11 +42,9 @@ Three ways in, the lightest first. Requirements are in [Setup](#setup).
 
 - **A filter in the same statement lost no recall in our runs.** With `WHERE a.category = ?`,
   `c.word_count >= ?` or an `EXISTS` on the link table in the vector query, MariaDB read the HNSW
-  index in distance order on our build and dropped rejected rows until `LIMIT` rows passed. For 13
+  index in distance order and dropped rejected rows until `LIMIT` rows passed. For 13
   filters admitting 3% to 93% of the passages, its top 5 matched an exact scan for all 60 questions
-  (recall@5 = 1.000). On a fresh clone the optimizer chose the other safe plan for the same
-  statement, an exact search over the rows the filter admits
-  ([tutorial step 4](TUTORIAL.md#4-a-join-can-keep-the-index-rounding-the-sort-key-does-not)). The usual
+  (recall@5 = 1.000). The usual
   workaround, "take the N nearest, then filter", lost up to 88% of the true top 5.
   ([filtered search](#2-filtered-search-in-one-statement))
 - **A recall figure describes one index build.** Twenty fresh builds of the same 5,103 vectors gave
@@ -188,12 +186,12 @@ you can compare them without overwriting anything. Index-dependent numbers (reca
 will differ a little from ours, because your index is a different build: expect them inside the
 ranges in [Every index build is a different graph](#4-every-index-build-is-a-different-graph).
 
-`make reproduce-all` runs the same, plus the seven longer experiments (`builds`, `m-sweep`,
-`deletes`, `cascade-distance`, `concurrency`, `mechanisms`, `restart-effect`), also into
-`*_repro.csv` files. They
+`make reproduce-all` runs the same, plus the eight longer experiments (`builds`, `m-sweep`,
+`deletes`, `cascade-distance`, `plan-stats`, `concurrency`, `mechanisms`, `restart-effect`), also
+into `*_repro.csv` files. They
 work on scratch copies of the tables, so your data is not changed, but the database server is
 restarted several times. On our laptop the whole run took 17 minutes, before `cascade-distance`
-was added (about 2 minutes more).
+and `plan-stats` were added (about 2 and 4 minutes more).
 
 Each experiment also has its own target:
 
@@ -219,6 +217,7 @@ Each experiment also has its own target:
 | `make native-cost` | `results/native_cost.csv` | insert time with and without the vector index, index size, embedding vs search time, 2 runs |
 | `make deletes` | `results/deletes.csv` | recall, empty results and graph size after deletes (direct and by cascade), updates and re-inserts, 10 builds each |
 | `make cascade-distance` | `results/cascade_distance.csv` | cascade delete vs direct delete with a cosine and a euclidean index, 3 builds each, 2 runs |
+| `make plan-stats` | `results/plan_stats.csv` | the plans of tutorial steps 4 and 5 straight after a load, and after waiting, reading the statistics or `ANALYZE TABLE`, 3 builds each, 2 runs |
 | `make concurrency` | `results/concurrency.csv` | passages inserted while another session reads: found through the index, per isolation level, 6 builds each |
 | `make onnx-check` | `results/onnx_check.csv` | the ONNX export against sentence-transformers: question vectors, their top 10, every stored passage vector, 2 runs |
 | `make mechanisms` | `results/mechanisms.csv` | why the join is exact (`ANALYZE` across `mhnsw_ef_search`) and why `VEC_FromText` in `ORDER BY` is slow (cost per row scanned), 2 runs |
@@ -465,9 +464,10 @@ for the 5 nearest passages among those that pass an ordinary condition. Three si
 
 - **exact**: the filter in the `WHERE`, vector index switched off with `IGNORE INDEX (embedding)`.
   Exact by construction, so it is the ground truth here.
-- **index**: the same statement with the optimizer free to choose. On our build the plan reads
-  `chunks` through the vector index (`key = embedding`) and applies the filter to each row it reads
-  (a fresh clone got an exact plan instead: [tutorial step 4](TUTORIAL.md#4-a-join-can-keep-the-index-rounding-the-sort-key-does-not)).
+- **index**: the same statement with the optimizer free to choose. The plan reads `chunks`
+  through the vector index (`key = embedding`) and applies the filter to each row it reads. Straight
+  after a load, before the table statistics are refreshed, it reads `articles` first instead
+  ([query traps](#5-query-traps)).
 - **oversample**: the N nearest passages through the index in a derived table, then the filter
   (N = 20 or 100 below). This is the common workaround when a vector store cannot filter.
 
@@ -507,7 +507,7 @@ What this shows:
 - **MariaDB's own plan keeps recall when the filter is in the statement.** The **index** strategy
   matched the exact top 5 for every question under every filter, including the link filter that
   admits 2.7% of the passages through a subquery on another table, and never returned fewer than 5
-  rows. `ANALYZE` shows why ([tutorial step 5](TUTORIAL.md#5-combine-meaning-with-an-ordinary-filter)): on our build the index is read in distance order
+  rows. `ANALYZE` shows why ([tutorial step 5](TUTORIAL.md#5-combine-meaning-with-an-ordinary-filter)): the index is read in distance order
   until `LIMIT` rows pass the filter, 168 rows for one `risk` query. The index is still approximate: 1.000 holds
   for this build in this cache state, and section 4 shows that both can change what a search
   returns.
@@ -681,6 +681,38 @@ compared (`make mechanisms`, 2 runs, 10 questions,
 to 112 µs, measured alone with `BENCHMARK(1000, ...)`, and the exact scan over the first N rows
 took 95 to 110 µs per row more with the text than with bytes, for every N from 500 to 5,103.
 
+**Straight after a load, the tutorial's joins skip the index until the statistics are refreshed.**
+The fresh clone ([fresh-clone check](checks/fresh-clone-2026-12-06.md)) got a different plan for
+[tutorial steps 4 and 5](TUTORIAL.md#4-a-join-can-keep-the-index-rounding-the-sort-key-does-not):
+it read `articles` first and computed the distance of every passage of each article. That is an
+exact search, so the rows were the same, but the index was not used. The cause is InnoDB's table
+statistics. Ingest commits one article at a time, so the statistics of `chunks` were taken while
+it held a few rows and said about one passage per article (there are 25). Loaded the same way, a
+new container gave the fresh clone's plans line for line, row estimates included.
+
+An experiment ([quantrag/plan_stats.py](quantrag/plan_stats.py), `make plan-stats`, 2 runs) loaded
+scratch copies of both tables one article per commit, recorded the plans of the two statements,
+did one thing, and recorded them again. Each line is 3 builds per run, 2 statements each:
+
+| After the load | Plans using the vector index, before | after |
+|---|---|---|
+| wait 30 seconds | 0 of 12 | 0 of 12 |
+| read the statistics (`information_schema.STATISTICS`, which `SHOW INDEX` also reads) | 0 of 12 | 12 of 12 |
+| `ANALYZE TABLE articles_build, chunks_build` | 0 of 12 | 12 of 12 |
+
+Raw data: [results/plan_stats.csv](results/plan_stats.csv). Every plan returned the exact top 5.
+InnoDB's background recalculation did run while we waited (the optimizer's row estimate for
+`chunks_build` went from 5,103 to between 4,083 and 4,222), but the plan stayed the same. That
+fits the fresh clone, which still had the exact plan minutes after setup. Merely reading the statistics also brings
+the index back, which is why our first attempts to reproduce the fresh clone failed: each one
+looked at the statistics before running the `EXPLAIN`.
+
+Since then, ingest and the link loader end with `ANALYZE TABLE` ([quantrag/ingest.py](quantrag/ingest.py)).
+Two new containers loaded that way ran the whole tutorial with the plans of
+[results/examples.txt](results/examples.txt), `r_rows = 168` in step 5 included, and the same
+rows; only the optimizer's row estimates differed, as sampled estimates do. If you loaded your
+database before that change, run `ANALYZE TABLE articles, chunks;` once.
+
 ### 6. One passage per article finds two more answers, not significantly
 
 Long articles have many chunks, so the 5 nearest passages often come from only one or two articles.
@@ -796,14 +828,17 @@ The effect of the first two on search quality is not measured yet.
    ([quantrag/deletes.py](quantrag/deletes.py)), `make cascade-distance`
    ([quantrag/cascade_distance.py](quantrag/cascade_distance.py)) and `make concurrency`
    ([quantrag/concurrency.py](quantrag/concurrency.py)) change the passages of scratch builds;
+   `make plan-stats` ([quantrag/plan_stats.py](quantrag/plan_stats.py)) records plans straight
+   after a load;
    `make mechanisms` ([quantrag/mechanisms.py](quantrag/mechanisms.py)) tests two explanations with
    `ANALYZE` and `BENCHMARK`; `make restart-effect`
    ([quantrag/restart_effect.py](quantrag/restart_effect.py)) restarts the server between passes;
    `make onnx-check` ([quantrag/onnx_check.py](quantrag/onnx_check.py)) compares the two embedders.
    All read the questions loaded by `make questions`. `make reproduce` reruns the eight short ones
-   (about a minute and a half); `make reproduce-all` adds the seven long ones (`builds`, `m-sweep`,
-   `deletes`, `cascade-distance`, `concurrency`, `mechanisms`, `restart-effect`; 17 minutes on our
-   laptop before `cascade-distance` was added, which takes about 2 more). Neither
+   (about a minute and a half); `make reproduce-all` adds the eight long ones (`builds`, `m-sweep`,
+   `deletes`, `cascade-distance`, `plan-stats`, `concurrency`, `mechanisms`, `restart-effect`; 17
+   minutes on our laptop before `cascade-distance` and `plan-stats` were added, which take about 2
+   and 4 more). Neither
    runs `onnx-check`, which installs onnxruntime and downloads the model's ONNX export first.
 5. Every query vector is converted to MariaDB's binary format once, before timing. Each timed pass
    follows an untimed warm-up pass; times are medians; every experiment ran at least twice, and a
@@ -895,10 +930,10 @@ answers it.
 Passages longer than 512 tokens are cut off by the model, so only their beginning is embedded.
 
 Setup has only been run on Linux, on one machine: once in our working copy and once from a fresh
-clone under a new user account ([fresh-clone check](checks/fresh-clone-2026-12-06.md)). The two
-databases chose different query plans for the join and the filtered search of
-[tutorial steps 4 and 5](TUTORIAL.md#4-a-join-can-keep-the-index-rounding-the-sort-key-does-not), and we have not
-worked out why.
+clone under a new user account ([fresh-clone check](checks/fresh-clone-2026-12-06.md)). That
+fresh clone got other plans for [tutorial steps 4 and 5](TUTORIAL.md#4-a-join-can-keep-the-index-rounding-the-sort-key-does-not)
+than our database, because its table statistics were still those of an almost empty table; setup now
+refreshes them ([query traps](#5-query-traps)).
 
 ## Team
 

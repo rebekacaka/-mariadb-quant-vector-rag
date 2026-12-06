@@ -105,3 +105,23 @@ limitations) instead of a claim that the index plan is always chosen.
   download was not tested.
 - One run. A second clean run, on a different machine, would show whether the plan difference above
   is common.
+
+## Follow-up the same evening: why the plans differed
+
+The cause is the table statistics InnoDB had right after the load. We found it on a separate,
+throwaway MariaDB 11.8.9 container (port 3399, its own random passwords; our database was not
+touched). We loaded it with the README's commands, without the model (`ingest --vectors`), and ran
+`sql/examples.sql` straight away. It gave the fresh clone's three plans line for line, `rows 1`,
+`r_rows 15.89` and `r_filtered 13.24` included. At that moment `mysql.innodb_table_stats` said
+`chunks` had 2 rows, and the `article_id` index 1 distinct value. Those were statistics taken when
+the first article was committed.
+
+The attempts listed above failed because each one read the statistics (`SHOW INDEX`) before running
+the `EXPLAIN`. Reading them is enough to bring the index plan back. `make plan-stats` measures this
+on scratch tables (README, "Query traps"). Straight after a load the plan read `articles` first in
+every build. Waiting 30 seconds did not change it; reading the statistics or `ANALYZE TABLE` did.
+
+Ingest and the link loader now end with `ANALYZE TABLE` (commit "Refresh table statistics at the end
+of each load"). We loaded two more new containers that way, and each ran `sql/examples.sql` with the
+same plans and rows as `results/examples.txt`, `r_rows = 168` in step 5 included. Only the
+optimizer's `rows` estimates differed (4,176 and 3,990 against our 4,361 for `chunks`).

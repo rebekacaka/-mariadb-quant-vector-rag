@@ -10,10 +10,10 @@ the SQL client with a stored vector in ``@q`` (``sql/examples.sql`` shows the sa
   the search became exact and 12 to 14 times slower at the default ``mhnsw_ef_search`` (about
   2.8 ms against 0.2 ms; ``quantrag.join_path``, ``make join-path``, ``results/join_path.csv``).
 - ``FILTERED_INDEX_SQL`` (strategy *index*): the filter sits in the ``WHERE`` and the optimizer
-  is free to choose. On our build MariaDB 11.8 read the vector index in distance order and dropped
-  the rows the filter rejects (``EXPLAIN``: ``key = embedding``, ``Using where``); on a fresh clone
-  the optimizer read the matching articles first instead, an exact search (README, tutorial
-  step 4). Whether the index plan still returns the true top k under a selective filter is what
+  is free to choose. MariaDB 11.8 reads the vector index in distance order and drops the rows the
+  filter rejects (``EXPLAIN``: ``key = embedding``, ``Using where``). Straight after a load, before
+  ``ANALYZE TABLE``, it reads the matching articles first instead, an exact search
+  (``quantrag.plan_stats``, README "Query traps"). Whether the index plan still returns the true top k under a selective filter is what
   ``quantrag.filters`` measures.
 - ``FILTERED_EXACT_SQL`` (strategy *exact*): the same statement with ``IGNORE INDEX (embedding)``,
   so every admitted chunk is compared with the question. Exact by construction, and the ground
