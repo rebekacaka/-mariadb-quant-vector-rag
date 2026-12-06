@@ -1,4 +1,4 @@
-.PHONY: setup setup-sql db user schema ingest links questions search eval atlas sweep filters builds m-sweep diversity join-path traps restart-effect native-cost deletes concurrency mechanisms search-light onnx-check examples charts check-numbers intervals reproduce test test-db clean
+.PHONY: setup setup-sql db user schema ingest links questions search eval atlas sweep filters builds m-sweep diversity join-path traps restart-effect native-cost deletes concurrency mechanisms search-light onnx-check examples charts check-numbers intervals reproduce reproduce-all test test-db clean
 
 VENV = .venv
 PY = $(VENV)/bin/python
@@ -161,6 +161,16 @@ reproduce: questions
 	$(PY) -m quantrag.diversity $(REPRO)
 	$(PY) -m quantrag.traps $(REPRO)
 	$(PY) -m quantrag.native_cost $(REPRO)
+
+# Everything `reproduce` runs, plus the six long experiments (scratch builds and server restarts),
+# also into *_$(REPRO) files: your quantrag tables are not changed, but the server is restarted.
+reproduce-all: reproduce
+	$(PY) -m quantrag.builds $(REPRO)
+	$(PY) -m quantrag.m_sweep $(REPRO)
+	$(PY) -m quantrag.deletes $(REPRO)
+	$(PY) -m quantrag.concurrency $(REPRO)
+	$(PY) -m quantrag.mechanisms $(REPRO)
+	$(PY) -m quantrag.restart_effect $(REPRO)
 
 clean:
 	docker compose down -v

@@ -187,6 +187,12 @@ It reloads the questions and writes `results/repro.csv`, `results/atlas_repro.cs
 you can compare them without overwriting anything. Index-dependent numbers (recall, hit rates, verdicts)
 will differ a little from ours, because your index is a different build: expect them inside the
 ranges in [Every index build is a different graph](#4-every-index-build-is-a-different-graph).
+
+`make reproduce-all` runs the same, plus the six longer experiments (`builds`, `m-sweep`,
+`deletes`, `concurrency`, `mechanisms`, `restart-effect`), also into `*_repro.csv` files. They
+work on scratch copies of the tables, so your data is not changed, but the database server is
+restarted several times. On our laptop the whole run took 17 minutes.
+
 Each experiment also has its own target:
 
 | Target | Writes | Measures |
