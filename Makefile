@@ -149,7 +149,7 @@ onnx-check: db $(VENV)
 	$(PY) -m pip install -q -r requirements-onnx.txt
 	$(PY) -m quantrag.onnx_check $(NAME)
 
-# The README tutorial as one script (no Python needed); output kept in results/examples.txt
+# The tutorial (TUTORIAL.md) as one script (no Python needed); output kept in results/examples.txt
 examples: db
 	docker compose exec -T db sh -c 'mariadb -u"$$MARIADB_USER" -p"$$MARIADB_PASSWORD" --default-character-set=utf8mb4 --table --verbose "$$MARIADB_DATABASE"' < sql/examples.sql > results/examples.txt
 	cat results/examples.txt

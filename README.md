@@ -17,7 +17,7 @@ Three ways in, the lightest first. Requirements are in [Setup](#setup).
 
 | You want to | Run | Then read |
 |---|---|---|
-| Learn vector search in plain SQL, without Python models | `make setup-sql`, then `make examples` | [Learn vector search in MariaDB](#learn-vector-search-in-mariadb): each step is one statement and its output |
+| Learn vector search in plain SQL, without Python models | `make setup-sql`, then `make examples` | [TUTORIAL.md](TUTORIAL.md): ten steps, each one statement and its output |
 | Ask your own questions | `make setup`, then `make search Q="..."`; or, after `make setup-sql`, `make search-light Q="..."` (no PyTorch) | [Ask one question](#ask-one-question), for the flags |
 | Check our findings | `make reproduce` on a loaded database | [What we found](#what-we-found) and [Method](#method) |
 
@@ -26,7 +26,7 @@ Three ways in, the lightest first. Requirements are in [Setup](#setup).
 - [Headline results](#headline-results)
 - [Ask one question](#ask-one-question)
 - [Setup](#setup)
-- [Learn vector search in MariaDB](#learn-vector-search-in-mariadb): [Look at a stored vector](#1-look-at-a-stored-vector); [Find the nearest passages](#2-find-the-nearest-passages); [Check that the index is used](#3-check-that-the-index-is-used); [A join can keep the index; rounding the sort key does not](#4-a-join-can-keep-the-index-rounding-the-sort-key-does-not); [Combine meaning with an ordinary filter](#5-combine-meaning-with-an-ordinary-filter); [Filter after the search, and lose everything](#6-filter-after-the-search-and-lose-everything); [Two indexes, one choice](#7-two-indexes-one-choice); [Meaning and keywords in one statement](#8-meaning-and-keywords-in-one-statement)
+- [Learn vector search in MariaDB](#learn-vector-search-in-mariadb): ten steps in [TUTORIAL.md](TUTORIAL.md)
 - [How it works](#how-it-works)
 - [Data model](#data-model)
 - [Design decisions](#design-decisions)
@@ -46,7 +46,7 @@ Three ways in, the lightest first. Requirements are in [Setup](#setup).
   filters admitting 3% to 93% of the passages, its top 5 matched an exact scan for all 60 questions
   (recall@5 = 1.000). On a fresh clone the optimizer chose the other safe plan for the same
   statement, an exact search over the rows the filter admits
-  ([tutorial step 4](#4-a-join-can-keep-the-index-rounding-the-sort-key-does-not)). The usual
+  ([tutorial step 4](TUTORIAL.md#4-a-join-can-keep-the-index-rounding-the-sort-key-does-not)). The usual
   workaround, "take the N nearest, then filter", lost up to 88% of the true top 5.
   ([filtered search](#2-filtered-search-in-one-statement))
 - **A recall figure describes one index build.** Twenty fresh builds of the same 5,103 vectors gave
@@ -251,218 +251,22 @@ MariaDB 11.8 service container, where an unreachable server fails the job instea
 
 ## Learn vector search in MariaDB
 
-Run these after [Setup](#setup); `make setup-sql` is enough. They need only the database, no Python. All the steps are in
-[sql/examples.sql](sql/examples.sql): `make examples` runs them and saves the output to
-[results/examples.txt](results/examples.txt), which is where every table below comes from. To try
-them one at a time, open the SQL client:
+[TUTORIAL.md](TUTORIAL.md) teaches MariaDB's vector search in ten steps of plain SQL, each with
+the output it gives on our database. It needs only the loaded database (`make setup-sql` is
+enough), no Python and no embedding model: every search starts from a passage vector already
+stored in the table. `make examples` runs all ten steps from [sql/examples.sql](sql/examples.sql)
+and saves the output to [results/examples.txt](results/examples.txt).
 
-```bash
-docker compose exec db sh -c 'mariadb -u"$MARIADB_USER" -p"$MARIADB_PASSWORD" --default-character-set=utf8mb4 quantrag'
-```
-
-Three ideas first:
-
-- An **embedding** is a list of numbers that a model computes from a text. Texts with similar meaning
-  tend to get nearby lists. Here each passage has 384 numbers.
-- **Cosine distance** compares the direction of two lists. Smaller means closer, and 0 means the same
-  direction.
-- A **vector index** finds close vectors without comparing every row. Its answer is approximate, so
-  it can miss some true neighbours.
-
-### 1. Look at a stored vector
-
-```sql
-SELECT chunk_id, LEFT(VEC_ToText(embedding), 60) AS first_numbers
-FROM chunks ORDER BY chunk_id LIMIT 1;
-```
-
-| chunk_id | first_numbers |
-|---|---|
-| 1 | [-0.0295707,-0.0140064,-0.0596667,0.0463206,-0.0273069,-0.01 |
-
-The column stores 384 four-byte numbers in MariaDB's binary `VECTOR` format; `VEC_ToText` turns
-them into text, cut here to the first 60 characters.
-
-### 2. Find the nearest passages
-
-We use the vector of a stored passage (the introduction of *Implied volatility*) as the question:
-
-```sql
-SET @q = (SELECT c.embedding FROM chunks c
-          JOIN articles a ON a.article_id = c.article_id
-          WHERE a.title = 'Implied volatility' AND c.chunk_index = 0);
-
-SELECT a.title, n.section, ROUND(n.distance, 3) AS distance
-FROM (SELECT article_id, section, VEC_DISTANCE_COSINE(embedding, @q) AS distance
-      FROM chunks ORDER BY distance LIMIT 5) AS n
-JOIN articles a ON a.article_id = n.article_id
-ORDER BY n.distance;
-```
-
-| title | section | distance |
-|---|---|---|
-| Implied volatility | Introduction | 0.000 |
-| Implied volatility | Definition | 0.137 |
-| Implied volatility | As a measure of relative value | 0.142 |
-| Volatility smile | Implied volatility and historical volatility | 0.144 |
-| Implied volatility | As a price | 0.147 |
-
-The first row is the passage we started from, so its distance is 0.
-
-### 3. Check that the index is used
-
-`EXPLAIN` shows the query plan without running the search.
-
-```sql
-EXPLAIN SELECT chunk_id, VEC_DISTANCE_COSINE(embedding, @q) AS distance
-FROM chunks ORDER BY distance LIMIT 5;
-```
-
-```text
-+------+-------------+--------+-------+---------------+-----------+---------+------+------+-------+
-| id   | select_type | table  | type  | possible_keys | key       | key_len | ref  | rows | Extra |
-+------+-------------+--------+-------+---------------+-----------+---------+------+------+-------+
-|    1 | SIMPLE      | chunks | index | NULL          | embedding | 1538    | NULL | 5    |       |
-+------+-------------+--------+-------+---------------+-----------+---------+------+------+-------+
-```
-
-`key` is `embedding`, the vector index, and `rows` is 5: MariaDB expects to read only the 5
-passages it returns, instead of all 5,103. Compare step 7, where `IGNORE INDEX (embedding)` turns
-the index off: MariaDB then reads every row the filter admits, computes each distance and sorts
-them (`Using filesort`).
-
-### 4. A join can keep the index; rounding the sort key does not
-
-A join to show titles can still use the vector index:
-
-```sql
-EXPLAIN SELECT a.title, VEC_DISTANCE_COSINE(c.embedding, @q) AS distance
-FROM chunks c JOIN articles a ON a.article_id = c.article_id
-ORDER BY distance LIMIT 5;
-```
-
-`key` is `embedding` for `c` on our build. That is the optimizer's choice, not a rule. On a fresh
-clone of this repository ([fresh-clone check](checks/fresh-clone-2026-12-06.md)) it chose a
-different plan for this statement, the next one and the `ANALYZE` in step 5: read `articles`
-first, then compute the distance of every passage of each article and sort them. That is an exact
-search, so the rows returned were the same. We do not know what made the optimizer choose
-differently. On our build, recomputing the table statistics (`ANALYZE TABLE`), giving scratch
-copies of the tables empty or wrong statistics, and restarting the server all left the index plan
-in place. Run the `EXPLAIN` on your own build to see which plan you get.
-
-Now round the distance in the alias the query sorts by:
-
-```sql
-EXPLAIN SELECT a.title, ROUND(VEC_DISTANCE_COSINE(c.embedding, @q), 3) AS distance
-FROM chunks c JOIN articles a ON a.article_id = c.article_id
-ORDER BY distance LIMIT 5;
-```
-
-`type` becomes `ALL` and `Extra` says `Using filesort`: the sort key is now an expression the index
-cannot deliver in order, so every row is compared and sorted. Round in the select list under another
-name, and sort by the bare distance function, as in step 5.
-
-### 5. Combine meaning with an ordinary filter
-
-Search only the articles in the `risk` theme:
-
-```sql
-SELECT a.title, c.section, ROUND(VEC_DISTANCE_COSINE(c.embedding, @q), 3) AS dist
-FROM chunks c JOIN articles a ON a.article_id = c.article_id
-WHERE a.category = 'risk'
-ORDER BY VEC_DISTANCE_COSINE(c.embedding, @q) LIMIT 5;
-```
-
-| title | section | dist |
-|---|---|---|
-| Financial risk | Market risk | 0.294 |
-| Copula (statistics) | Quantitative finance | 0.295 |
-| Market risk | Measuring the potential loss amount due to market risk | 0.300 |
-| Beta (finance) | Special cases | 0.300 |
-| Financial risk | Hedging | 0.301 |
-
-Put `ANALYZE` in front of it to run it and see what was actually read. In our run `c` was read
-through `key = embedding` with `r_rows = 168`, and `r_filtered` for `a` was 2.98%: MariaDB walked
-the index from the nearest passage outwards and kept going until 5 passages from the `risk` theme
-had passed. That is why the filter costs no recall ([filtered search](#2-filtered-search-in-one-statement)).
-(This is our build's plan; for the exact plan a fresh clone got, see step 4.)
-
-### 6. Filter after the search, and lose everything
-
-A vector store that cannot filter forces the workaround: take the N nearest passages, then filter.
-
-```sql
-SELECT COUNT(*) AS rows_left_of_5
-FROM (SELECT a.title, n.distance
-      FROM (SELECT article_id, VEC_DISTANCE_COSINE(embedding, @q) AS distance
-            FROM chunks ORDER BY distance LIMIT 20) AS n
-      JOIN articles a ON a.article_id = n.article_id
-      WHERE a.category = 'risk'
-      ORDER BY n.distance LIMIT 5) AS oversampled;
-```
-
-The answer is **0**: all 20 nearest passages are about volatility, none from the `risk` theme. Step 5
-returned 5 with the filter in the statement.
-
-### 7. Two indexes, one choice
-
-With a length filter the optimizer can use the vector index or the B-tree index on `word_count`:
-
-```sql
-EXPLAIN SELECT c.chunk_id, VEC_DISTANCE_COSINE(c.embedding, @q) AS distance
-FROM chunks c WHERE c.word_count >= 200
-ORDER BY distance LIMIT 5;
-```
-
-It picks `key = embedding` with `Using where`. Add `IGNORE INDEX (embedding)` after `chunks c` and
-the plan becomes `type = range`, `key = word_count`, 601 rows: only the long passages are compared.
-For this 12% filter that exact plan was the faster one (section 2 of [What we found](#what-we-found)).
-
-### 8. Meaning and keywords in one statement
-
-Fuse the 50 nearest passages with the 50 best `FULLTEXT` matches by reciprocal rank fusion: a
-passage scores 1 / (60 + its rank) in each list it appears in, and the scores are added. Window
-functions and CTEs do it in one statement, with no extra service (`1e0` forces floating-point
-division). The same statement, with bound parameters, is `HYBRID_SEARCH_SQL` in
-[quantrag/queries.py](quantrag/queries.py), used by `--mode hybrid`:
-
-```sql
-SET @text = 'implied volatility';
-
-WITH vec AS (
-  SELECT chunk_id, ROW_NUMBER() OVER (ORDER BY distance) AS pos
-  FROM (SELECT chunk_id, VEC_DISTANCE_COSINE(embedding, @q) AS distance
-        FROM chunks ORDER BY distance LIMIT 50) AS v
-),
-kw AS (
-  SELECT chunk_id, ROW_NUMBER() OVER (ORDER BY score DESC, chunk_id) AS pos
-  FROM (SELECT chunk_id, MATCH(chunk_text) AGAINST (@text) AS score
-        FROM chunks WHERE MATCH(chunk_text) AGAINST (@text)
-        ORDER BY score DESC, chunk_id LIMIT 50) AS k
-),
-fused AS (
-  SELECT chunk_id, SUM(1e0 / (60 + pos)) AS rrf
-  FROM (SELECT chunk_id, pos FROM vec
-        UNION ALL
-        SELECT chunk_id, pos FROM kw) AS both_lists
-  GROUP BY chunk_id
-)
-SELECT a.title, c.section, ROUND(fused.rrf, 4) AS rrf
-FROM fused
-JOIN chunks c ON c.chunk_id = fused.chunk_id
-JOIN articles a ON a.article_id = c.article_id
-ORDER BY fused.rrf DESC, fused.chunk_id
-LIMIT 5;
-```
-
-
-| title | section | rrf |
-|---|---|---|
-| Implied volatility | Introduction | 0.0323 |
-| Volatility smile | Implied volatility and historical volatility | 0.0310 |
-| Black–Scholes model | The volatility smile | 0.0306 |
-| Volatility (finance) | Volatility terminology | 0.0303 |
-| Volatility smile | Implied volatility surface | 0.0297 |
+1. [Look at a stored vector](TUTORIAL.md#1-look-at-a-stored-vector)
+2. [Find the nearest passages](TUTORIAL.md#2-find-the-nearest-passages)
+3. [Check that the index is used](TUTORIAL.md#3-check-that-the-index-is-used)
+4. [A join can keep the index; rounding the sort key does not](TUTORIAL.md#4-a-join-can-keep-the-index-rounding-the-sort-key-does-not)
+5. [Combine meaning with an ordinary filter](TUTORIAL.md#5-combine-meaning-with-an-ordinary-filter)
+6. [Filter after the search, and lose everything](TUTORIAL.md#6-filter-after-the-search-and-lose-everything)
+7. [Two indexes, one choice](TUTORIAL.md#7-two-indexes-one-choice)
+8. [Meaning and keywords in one statement](TUTORIAL.md#8-meaning-and-keywords-in-one-statement)
+9. [A limit of the keyword side](TUTORIAL.md#9-a-limit-of-the-keyword-side)
+10. [One passage per article](TUTORIAL.md#10-one-passage-per-article)
 
 ## How it works
 
@@ -660,7 +464,7 @@ for the 5 nearest passages among those that pass an ordinary condition. Three si
   Exact by construction, so it is the ground truth here.
 - **index**: the same statement with the optimizer free to choose. On our build the plan reads
   `chunks` through the vector index (`key = embedding`) and applies the filter to each row it reads
-  (a fresh clone got an exact plan instead: tutorial step 4).
+  (a fresh clone got an exact plan instead: [tutorial step 4](TUTORIAL.md#4-a-join-can-keep-the-index-rounding-the-sort-key-does-not)).
 - **oversample**: the N nearest passages through the index in a derived table, then the filter
   (N = 20 or 100 below). This is the common workaround when a vector store cannot filter.
 
@@ -700,7 +504,7 @@ What this shows:
 - **MariaDB's own plan keeps recall when the filter is in the statement.** The **index** strategy
   matched the exact top 5 for every question under every filter, including the link filter that
   admits 2.7% of the passages through a subquery on another table, and never returned fewer than 5
-  rows. `ANALYZE` shows why (tutorial step 5): on our build the index is read in distance order
+  rows. `ANALYZE` shows why ([tutorial step 5](TUTORIAL.md#5-combine-meaning-with-an-ordinary-filter)): on our build the index is read in distance order
   until `LIMIT` rows pass the filter, 168 rows for one `risk` query. The index is still approximate: 1.000 holds
   for this build in this cache state, and section 4 shows that both can change what a search
   returns.
@@ -824,13 +628,13 @@ same plans):
 
 Raw data: [results/traps.csv](results/traps.csv). The rounding trap is the easiest to fall into:
 rounding for display in the select list is fine, but an alias of a rounded value used in
-`ORDER BY` is the rounded value (tutorial step 4). Our first notes blamed the join; isolating the
+`ORDER BY` is the rounded value ([tutorial step 4](TUTORIAL.md#4-a-join-can-keep-the-index-rounding-the-sort-key-does-not)). Our first notes blamed the join; isolating the
 cases showed it was the rounding.
 
 **A join that sorts by distance takes a slower path that is exact.** In short: when `chunks` is
 joined to another table in the same `ORDER BY ... LIMIT`, MariaDB searches the whole HNSW graph,
 so the answer is exact, `mhnsw_ef_search` has no effect, and each search costs about 2.5 ms more.
-Put the vector search in a derived table (tutorial step 2) to keep the fast approximate path.
+Put the vector search in a derived table ([tutorial step 2](TUTORIAL.md#2-find-the-nearest-passages)) to keep the fast approximate path.
 
 An experiment ([quantrag/join_path.py](quantrag/join_path.py), `make join-path`, 2 runs with
 identical recall): recall@10 against the exact scan for the 60 questions.
@@ -1026,14 +830,14 @@ Raw data: [results/native_cost.csv](results/native_cost.csv).
   repairs it. Deleting rows also does not shrink the graph's tablespace.
 - **`FULLTEXT` cannot see short acronyms.** Words shorter than `innodb_ft_min_token_size` (3) are not
   indexed: `MATCH ... AGAINST ('IV')` finds 0 passages although the text contains "IV"
-  ([sql/examples.sql](sql/examples.sql) step 9, [results/examples.txt](results/examples.txt)). The
+  ([tutorial step 9](TUTORIAL.md#9-a-limit-of-the-keyword-side), [results/examples.txt](results/examples.txt)). The
   keyword side of hybrid search cannot help two-letter finance acronyms.
 - **The database is about 5% of a search.** The model runs outside MariaDB, so a search from typed
   text needs application code; SQL alone can only search with vectors already stored.
 
 Not measured, from building the project:
 - There is no built-in hybrid search or score normalisation: we wrote reciprocal rank fusion by hand
-  in SQL (tutorial step 8).
+  in SQL ([tutorial step 8](TUTORIAL.md#8-meaning-and-keywords-in-one-statement)).
 - The database port is bound to localhost only, and the application user's host is `%` because
   Docker forwards connections from its bridge network; a shared deployment would need TLS and a
   narrower host.
@@ -1065,7 +869,8 @@ Passages longer than 512 tokens are cut off by the model, so only their beginnin
 
 Setup has only been run on Linux, on one machine: once in our working copy and once from a fresh
 clone under a new user account ([fresh-clone check](checks/fresh-clone-2026-12-06.md)). The two
-databases chose different query plans for the filtered search in tutorial step 4, and we have not
+databases chose different query plans for the join and the filtered search of
+[tutorial steps 4 and 5](TUTORIAL.md#4-a-join-can-keep-the-index-rounding-the-sort-key-does-not), and we have not
 worked out why.
 
 ## Team

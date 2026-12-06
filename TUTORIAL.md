@@ -1,0 +1,267 @@
+# Learn vector search in MariaDB
+
+Ten steps, from one stored vector to hybrid search, in plain SQL. Run them after
+[Setup](README.md#setup) in the README; `make setup-sql` is enough. They need only the database, no Python. All the steps are in
+[sql/examples.sql](sql/examples.sql): `make examples` runs them and saves the output to
+[results/examples.txt](results/examples.txt), which is where every table below comes from. To try
+them one at a time, open the SQL client:
+
+```bash
+docker compose exec db sh -c 'mariadb -u"$MARIADB_USER" -p"$MARIADB_PASSWORD" --default-character-set=utf8mb4 quantrag'
+```
+
+The plans and row counts below come from our database. A database built from a fresh clone chose a
+different plan for the statements of steps 4 and 5 (an exact search that returns the same rows),
+and we have not found why: see [the fresh-clone check](checks/fresh-clone-2026-12-06.md). Your
+plans may differ there; the rows returned should not.
+
+Three ideas first:
+
+- An **embedding** is a list of numbers that a model computes from a text. Texts with similar meaning
+  tend to get nearby lists. Here each passage has 384 numbers.
+- **Cosine distance** compares the direction of two lists. Smaller means closer, and 0 means the same
+  direction.
+- A **vector index** finds close vectors without comparing every row. Its answer is approximate, so
+  it can miss some true neighbours.
+
+## 1. Look at a stored vector
+
+```sql
+SELECT chunk_id, LEFT(VEC_ToText(embedding), 60) AS first_numbers
+FROM chunks ORDER BY chunk_id LIMIT 1;
+```
+
+| chunk_id | first_numbers |
+|---|---|
+| 1 | [-0.0295707,-0.0140064,-0.0596667,0.0463206,-0.0273069,-0.01 |
+
+The column stores 384 four-byte numbers in MariaDB's binary `VECTOR` format; `VEC_ToText` turns
+them into text, cut here to the first 60 characters.
+
+## 2. Find the nearest passages
+
+We use the vector of a stored passage (the introduction of *Implied volatility*) as the question:
+
+```sql
+SET @q = (SELECT c.embedding FROM chunks c
+          JOIN articles a ON a.article_id = c.article_id
+          WHERE a.title = 'Implied volatility' AND c.chunk_index = 0);
+
+SELECT a.title, n.section, ROUND(n.distance, 3) AS distance
+FROM (SELECT article_id, section, VEC_DISTANCE_COSINE(embedding, @q) AS distance
+      FROM chunks ORDER BY distance LIMIT 5) AS n
+JOIN articles a ON a.article_id = n.article_id
+ORDER BY n.distance;
+```
+
+| title | section | distance |
+|---|---|---|
+| Implied volatility | Introduction | 0.000 |
+| Implied volatility | Definition | 0.137 |
+| Implied volatility | As a measure of relative value | 0.142 |
+| Volatility smile | Implied volatility and historical volatility | 0.144 |
+| Implied volatility | As a price | 0.147 |
+
+The first row is the passage we started from, so its distance is 0.
+
+## 3. Check that the index is used
+
+`EXPLAIN` shows the query plan without running the search.
+
+```sql
+EXPLAIN SELECT chunk_id, VEC_DISTANCE_COSINE(embedding, @q) AS distance
+FROM chunks ORDER BY distance LIMIT 5;
+```
+
+```text
++------+-------------+--------+-------+---------------+-----------+---------+------+------+-------+
+| id   | select_type | table  | type  | possible_keys | key       | key_len | ref  | rows | Extra |
++------+-------------+--------+-------+---------------+-----------+---------+------+------+-------+
+|    1 | SIMPLE      | chunks | index | NULL          | embedding | 1538    | NULL | 5    |       |
++------+-------------+--------+-------+---------------+-----------+---------+------+------+-------+
+```
+
+`key` is `embedding`, the vector index, and `rows` is 5: MariaDB expects to read only the 5
+passages it returns, instead of all 5,103. Compare step 7, where `IGNORE INDEX (embedding)` turns
+the index off: MariaDB then reads every row the filter admits, computes each distance and sorts
+them (`Using filesort`).
+
+## 4. A join can keep the index; rounding the sort key does not
+
+A join to show titles can still use the vector index:
+
+```sql
+EXPLAIN SELECT a.title, VEC_DISTANCE_COSINE(c.embedding, @q) AS distance
+FROM chunks c JOIN articles a ON a.article_id = c.article_id
+ORDER BY distance LIMIT 5;
+```
+
+`key` is `embedding` for `c` on our build. That is the optimizer's choice, not a rule. On a fresh
+clone of this repository ([fresh-clone check](checks/fresh-clone-2026-12-06.md)) it chose a
+different plan for this statement, the next one and the `ANALYZE` in step 5: read `articles`
+first, then compute the distance of every passage of each article and sort them. That is an exact
+search, so the rows returned were the same. We do not know what made the optimizer choose
+differently. On our build, recomputing the table statistics (`ANALYZE TABLE`), giving scratch
+copies of the tables empty or wrong statistics, and restarting the server all left the index plan
+in place. Run the `EXPLAIN` on your own build to see which plan you get.
+
+Now round the distance in the alias the query sorts by:
+
+```sql
+EXPLAIN SELECT a.title, ROUND(VEC_DISTANCE_COSINE(c.embedding, @q), 3) AS distance
+FROM chunks c JOIN articles a ON a.article_id = c.article_id
+ORDER BY distance LIMIT 5;
+```
+
+`type` becomes `ALL` and `Extra` says `Using filesort`: the sort key is now an expression the index
+cannot deliver in order, so every row is compared and sorted. Round in the select list under another
+name, and sort by the bare distance function, as in step 5.
+
+## 5. Combine meaning with an ordinary filter
+
+Search only the articles in the `risk` theme:
+
+```sql
+SELECT a.title, c.section, ROUND(VEC_DISTANCE_COSINE(c.embedding, @q), 3) AS dist
+FROM chunks c JOIN articles a ON a.article_id = c.article_id
+WHERE a.category = 'risk'
+ORDER BY VEC_DISTANCE_COSINE(c.embedding, @q) LIMIT 5;
+```
+
+| title | section | dist |
+|---|---|---|
+| Financial risk | Market risk | 0.294 |
+| Copula (statistics) | Quantitative finance | 0.295 |
+| Market risk | Measuring the potential loss amount due to market risk | 0.300 |
+| Beta (finance) | Special cases | 0.300 |
+| Financial risk | Hedging | 0.301 |
+
+Put `ANALYZE` in front of it to run it and see what was actually read. In our run `c` was read
+through `key = embedding` with `r_rows = 168`, and `r_filtered` for `a` was 2.98%: MariaDB walked
+the index from the nearest passage outwards and kept going until 5 passages from the `risk` theme
+had passed. That is why the filter costs no recall ([filtered search](README.md#2-filtered-search-in-one-statement)).
+(This is our build's plan; for the exact plan a fresh clone got, see step 4.)
+
+## 6. Filter after the search, and lose everything
+
+A vector store that cannot filter forces the workaround: take the N nearest passages, then filter.
+
+```sql
+SELECT COUNT(*) AS rows_left_of_5
+FROM (SELECT a.title, n.distance
+      FROM (SELECT article_id, VEC_DISTANCE_COSINE(embedding, @q) AS distance
+            FROM chunks ORDER BY distance LIMIT 20) AS n
+      JOIN articles a ON a.article_id = n.article_id
+      WHERE a.category = 'risk'
+      ORDER BY n.distance LIMIT 5) AS oversampled;
+```
+
+The answer is **0**: all 20 nearest passages are about volatility, none from the `risk` theme. Step 5
+returned 5 with the filter in the statement.
+
+## 7. Two indexes, one choice
+
+With a length filter the optimizer can use the vector index or the B-tree index on `word_count`:
+
+```sql
+EXPLAIN SELECT c.chunk_id, VEC_DISTANCE_COSINE(c.embedding, @q) AS distance
+FROM chunks c WHERE c.word_count >= 200
+ORDER BY distance LIMIT 5;
+```
+
+It picks `key = embedding` with `Using where`. Add `IGNORE INDEX (embedding)` after `chunks c` and
+the plan becomes `type = range`, `key = word_count`, 601 rows: only the long passages are compared.
+For this 12% filter that exact plan was the faster one (section 2 of [What we found](README.md#what-we-found)).
+
+## 8. Meaning and keywords in one statement
+
+Fuse the 50 nearest passages with the 50 best `FULLTEXT` matches by reciprocal rank fusion: a
+passage scores 1 / (60 + its rank) in each list it appears in, and the scores are added. Window
+functions and CTEs do it in one statement, with no extra service (`1e0` forces floating-point
+division). The same statement, with bound parameters, is `HYBRID_SEARCH_SQL` in
+[quantrag/queries.py](quantrag/queries.py), used by `--mode hybrid`:
+
+```sql
+SET @text = 'implied volatility';
+
+WITH vec AS (
+  SELECT chunk_id, ROW_NUMBER() OVER (ORDER BY distance) AS pos
+  FROM (SELECT chunk_id, VEC_DISTANCE_COSINE(embedding, @q) AS distance
+        FROM chunks ORDER BY distance LIMIT 50) AS v
+),
+kw AS (
+  SELECT chunk_id, ROW_NUMBER() OVER (ORDER BY score DESC, chunk_id) AS pos
+  FROM (SELECT chunk_id, MATCH(chunk_text) AGAINST (@text) AS score
+        FROM chunks WHERE MATCH(chunk_text) AGAINST (@text)
+        ORDER BY score DESC, chunk_id LIMIT 50) AS k
+),
+fused AS (
+  SELECT chunk_id, SUM(1e0 / (60 + pos)) AS rrf
+  FROM (SELECT chunk_id, pos FROM vec
+        UNION ALL
+        SELECT chunk_id, pos FROM kw) AS both_lists
+  GROUP BY chunk_id
+)
+SELECT a.title, c.section, ROUND(fused.rrf, 4) AS rrf
+FROM fused
+JOIN chunks c ON c.chunk_id = fused.chunk_id
+JOIN articles a ON a.article_id = c.article_id
+ORDER BY fused.rrf DESC, fused.chunk_id
+LIMIT 5;
+```
+
+
+| title | section | rrf |
+|---|---|---|
+| Implied volatility | Introduction | 0.0323 |
+| Volatility smile | Implied volatility and historical volatility | 0.0310 |
+| Black–Scholes model | The volatility smile | 0.0306 |
+| Volatility (finance) | Volatility terminology | 0.0303 |
+| Volatility smile | Implied volatility surface | 0.0297 |
+
+## 9. A limit of the keyword side
+
+`FULLTEXT` ignores words shorter than `innodb_ft_min_token_size` (3 by default). So the acronym
+"IV" (implied volatility) cannot be found by `MATCH`, although a passage contains it, and the
+keyword half of step 8 cannot help with two-letter acronyms.
+
+```sql
+SELECT @@innodb_ft_min_token_size AS min_token_size,
+       (SELECT COUNT(*) FROM chunks WHERE MATCH(chunk_text) AGAINST ('IV')) AS match_finds,
+       (SELECT COUNT(*) FROM chunks WHERE chunk_text LIKE BINARY '% IV %') AS text_contains;
+```
+
+| min_token_size | match_finds | text_contains |
+|---|---|---|
+| 3 | 0 | 1 |
+
+## 10. One passage per article
+
+Step 2 listed three passages of one article. To list five different articles, take the 50 nearest
+passages from the index in a derived table, number each article's passages by distance with
+`ROW_NUMBER()`, and keep only each article's best. This is `DIVERSE_SQL` in
+[quantrag/queries.py](quantrag/queries.py), used by `--mode diverse`.
+
+```sql
+SELECT a.title, ranked.section, ROUND(ranked.distance, 3) AS distance
+FROM (
+    SELECT n.*, ROW_NUMBER() OVER (PARTITION BY n.article_id ORDER BY n.distance, n.chunk_id) AS rn
+    FROM (SELECT chunk_id, article_id, section, VEC_DISTANCE_COSINE(embedding, @q) AS distance
+          FROM chunks ORDER BY distance LIMIT 50) AS n
+) AS ranked
+JOIN articles a ON a.article_id = ranked.article_id
+WHERE ranked.rn = 1
+ORDER BY ranked.distance, ranked.chunk_id
+LIMIT 5;
+```
+
+| title | section | distance |
+|---|---|---|
+| Implied volatility | Introduction | 0.000 |
+| Volatility smile | Implied volatility and historical volatility | 0.144 |
+| Volatility (finance) | Volatility terminology | 0.153 |
+| Black–Scholes model | The volatility smile | 0.165 |
+| Option (finance) | Stochastic volatility models | 0.211 |
+
+Whether one passage per article finds more correct answers is measured in
+[README, What we found, section 6](README.md#6-one-passage-per-article-finds-two-more-answers-not-significantly).

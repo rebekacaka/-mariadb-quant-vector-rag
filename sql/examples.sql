@@ -1,7 +1,7 @@
 -- Learn vector search in MariaDB, one statement at a time.
 --
--- This file is the README tutorial ("Learn vector search in MariaDB") as one runnable script, with
--- three more steps on filtered and hybrid search. Every search uses the same question vector, @q:
+-- This file is the tutorial in TUTORIAL.md ("Learn vector search in MariaDB") as one runnable
+-- script, all ten steps. Every search uses the same question vector, @q:
 -- the stored embedding of the introduction of the article "Implied volatility". Using a stored
 -- vector means no Python and no embedding model are needed: only the loaded database.
 --
@@ -38,7 +38,7 @@ FROM chunks ORDER BY distance LIMIT 5;
 
 
 -- Step 4. A join can keep the index (key = embedding on our build; on a fresh clone the optimizer
--- read `articles` first and computed every distance exactly, the same rows: README step 4) ...
+-- read `articles` first and computed every distance exactly, the same rows: TUTORIAL.md step 4) ...
 EXPLAIN SELECT a.title, VEC_DISTANCE_COSINE(c.embedding, @q) AS distance
 FROM chunks c JOIN articles a ON a.article_id = c.article_id
 ORDER BY distance LIMIT 5;
