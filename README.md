@@ -47,6 +47,10 @@ Three ways in, the lightest first. Requirements are in [Setup](#setup).
 - Adding keyword search to vector search **fixed 5 questions and broke 3**: no clear overall gain.
   All 60 question labels were reviewed by a team member who did not write them, and all were kept.
 
+![Recall@10 rises from 0.86 at ef 10 to 0.99 at ef 160 while the median query time stays between 0.3 and 1.4 ms](img/ef_sweep.png)
+
+![Found, confused and missed questions per category, vector and hybrid; hybrid finds all 12 polysemy questions and one fewer acronym question](img/atlas.png)
+
 ## Four rules to take away
 
 What our measurements say for anyone putting vector search into MariaDB 11.8, each with the
