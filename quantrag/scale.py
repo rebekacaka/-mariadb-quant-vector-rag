@@ -3,9 +3,9 @@
 Our corpus has 5,103 passages. At that size an expert can fairly ask whether the findings are
 general or an effect of a small table: whether MariaDB still reads the vector index in distance
 order under a filter and keeps recall@5 = 1.000, whether "take the N nearest, then filter" still
-loses rows, and what happens to recall and time without a filter. More real text is not available
-without re-chunking and re-embedding, which the project forbids after 2026-12-05 (CLAUDE.md), so
-the table is grown with synthetic passages instead.
+loses rows, and what happens to recall and time without a filter. The corpus itself is fixed, because
+changing it would invalidate every measured result, so here the table is grown with synthetic
+passages; ``quantrag.scale_real`` repeats the test with real extra text in a scratch table.
 
 Growth: each real passage keeps its article, length and vector, and gets ``copies - 1`` synthetic
 neighbours: its vector plus Gaussian noise of norm about ``NOISE``, normalised again (cosine
