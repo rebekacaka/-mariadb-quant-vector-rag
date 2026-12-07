@@ -15,6 +15,48 @@ Developed against **MariaDB 11.8.9** (Docker image `mariadb:11.8.9`), Python 3.1
 in [Vector Functions](https://mariadb.com/docs/server/reference/sql-structure/vectors/vector-functions), and settings such as `mhnsw_ef_search` in
 [Vector System Variables](https://mariadb.com/docs/server/reference/sql-structure/vectors/vector-system-variables).
 
+## Ask one question
+
+After `make setup` ([Setup](#setup)):
+
+```bash
+python -m quantrag.search "how much do traders expect a stock price to move"
+```
+
+```
+0.246  Hedge (finance) > Hedging a stock price
+0.251  Technical analysis > Prices move in trends
+0.252  Stock market > Behavior of stock prices
+0.254  Margin (finance) > Price of stock for margin calls
+0.255  Efficient-market hypothesis > Theoretical background
+```
+
+(Distances and headings only; the command also prints each passage. Run it inside the virtual
+environment, `.venv/bin/python -m quantrag.search ...`, or as `make search Q="..."`. The search
+goes through the approximate HNSW index, so on your build the list can differ a little: see
+[Every index build is a different graph](FINDINGS.md#4-every-index-build-is-a-different-graph).)
+
+Restrict the search with ordinary SQL conditions, and ask MariaDB how it ran the query:
+
+```bash
+python -m quantrag.search --category portfolio --explain "what is a volatility smile"
+```
+
+```
+0.291  Factor investing > Low-volatility factor
+0.294  Post-modern portfolio theory > Volatility skewness
+0.351  Treynor ratio > Introduction
+0.379  Post-modern portfolio theory > Applications
+0.381  Risk parity > Introduction
+query plan (EXPLAIN):
+  table=c type=index key=embedding rows=5
+  table=a type=eq_ref key=PRIMARY rows=1 Using where
+vector index used: yes
+```
+
+All flags (category, length, links, hybrid, one passage per article, ONNX) are in
+[SETUP.md](SETUP.md#search-flags).
+
 ## Start here
 
 Three ways in, the lightest first. Requirements are in [Setup](#setup).
@@ -122,46 +164,6 @@ DELETE FROM chunks WHERE article_id = @article_id;
 DELETE FROM articles WHERE article_id = @article_id;
 COMMIT;
 ```
-
-## Ask one question
-
-```bash
-python -m quantrag.search "how much do traders expect a stock price to move"
-```
-
-```
-0.246  Hedge (finance) > Hedging a stock price
-0.251  Technical analysis > Prices move in trends
-0.252  Stock market > Behavior of stock prices
-0.254  Margin (finance) > Price of stock for margin calls
-0.255  Efficient-market hypothesis > Theoretical background
-```
-
-(Distances and headings only; the command also prints each passage. Run it inside the virtual
-environment, `.venv/bin/python -m quantrag.search ...`, or as `make search Q="..."`. The search
-goes through the approximate HNSW index, so on your build the list can differ a little: see
-[Every index build is a different graph](FINDINGS.md#4-every-index-build-is-a-different-graph).)
-
-Restrict the search with ordinary SQL conditions, and ask MariaDB how it ran the query:
-
-```bash
-python -m quantrag.search --category portfolio --explain "what is a volatility smile"
-```
-
-```
-0.291  Factor investing > Low-volatility factor
-0.294  Post-modern portfolio theory > Volatility skewness
-0.351  Treynor ratio > Introduction
-0.379  Post-modern portfolio theory > Applications
-0.381  Risk parity > Introduction
-query plan (EXPLAIN):
-  table=c type=index key=embedding rows=5
-  table=a type=eq_ref key=PRIMARY rows=1 Using where
-vector index used: yes
-```
-
-All flags (category, length, links, hybrid, one passage per article, ONNX) are in
-[SETUP.md](SETUP.md#search-flags).
 
 ## Setup
 
