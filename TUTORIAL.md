@@ -1,6 +1,7 @@
 # Learn vector search in MariaDB
 
-Thirteen steps, from one stored vector to hybrid search, in plain SQL. Run them after
+Thirteen worked steps in plain SQL, from one stored vector to a table of your own, and a checklist
+(step 14). Run them after
 [Setup](README.md#setup) in the README; `make setup-sql` is enough. They need only the database, no Python. All the steps are in
 [sql/examples.sql](sql/examples.sql): `make examples` runs them and saves the output to
 [results/examples.txt](results/examples.txt), which is where every table below comes from. To try
@@ -144,7 +145,10 @@ ORDER BY VEC_DISTANCE_COSINE(c.embedding, @q) LIMIT 5;
 Put `ANALYZE` in front of it to run it and see what was actually read. In our run `c` was read
 through `key = embedding` with `r_rows = 168`, and `r_filtered` for `a` was 2.98%: MariaDB walked
 the index from the nearest passage outwards and kept going until 5 passages from the `risk` theme
-had passed. That is why the filter costs no recall ([filtered search](FINDINGS.md#2-filtered-search-in-one-statement)).
+had passed. That is why the filter lost no recall here ([filtered search](FINDINGS.md#2-filtered-search-in-one-statement)).
+This was measured at 5,103 passages with the index in cache, on a joined query; the exact match
+with a full scan comes from the join, and a filter on `chunks` alone was approximate (recall@5
+0.967 to 0.990).
 (With the statistics of a just-loaded table, `a` is read first instead: see the end of step 4.)
 
 ## 6. Filter after the search, and lose everything
@@ -431,6 +435,15 @@ COMMIT;
 
 -- 3. In a session that searches while others write.
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
+```
+
+Check each one:
+
+```sql
+SELECT @@GLOBAL.mhnsw_max_cache_size;                   -- 1073741824 after setting 1
+SELECT TABLE_NAME, DELETE_RULE FROM information_schema.REFERENTIAL_CONSTRAINTS
+WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = 'chunks';  -- must not say CASCADE
+SELECT @@SESSION.transaction_isolation;                 -- READ-COMMITTED after setting 3
 ```
 
 We built this project's index with `M=6`; for a new table we would start with `M=16`

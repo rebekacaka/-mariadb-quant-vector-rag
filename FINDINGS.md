@@ -190,6 +190,23 @@ passages, 13 filters of three kinds; recall is against the exact top 5 of the sa
 links include those in Wikipedia's navigation boxes, not only in the prose, and were fetched on
 2026-12-03, later than the article text.
 
+### Does the join do the work? The same filter without one
+
+Every statement above joins `articles`, and a join makes MariaDB search the whole graph (section 5).
+So we also filtered on `chunks` alone (`word_count >= 50, 100, 150, 200`, admitting 89% to 12%),
+with and without the join, at `mhnsw_ef_search` 10 to 100
+([quantrag/filter_single.py](quantrag/filter_single.py), `make filter-single`, 2 runs,
+[results/filter_single.csv](results/filter_single.csv)).
+
+| Shape | recall@5 at ef 20 | recall@5, ef 10 to 100 | Median time |
+|---|---|---|---|
+| `chunks` alone | 0.967 to 0.990 | 0.933 to 1.000 | 0.2 to 1.9 ms |
+| joined to `articles` | 1.000 | 1.000 | 3.0 to 3.6 ms |
+
+Without the join the filtered search still read the vector index and never returned fewer than 5
+rows. It is approximate like any index search, and much faster; the exact 1.000 comes from the
+join. Measured at 5,103 passages only, with the index in cache.
+
 ## 3. The index compared with an exact search
 
 Top 10 passages for the 60 questions. The exact search uses `IGNORE INDEX (embedding)`. Times are
@@ -647,6 +664,7 @@ Each experiment has its own target (setup and the database are in the README's [
 | `make atlas NAME=run2` | `results/atlas_run2.csv` | found / confused / missed, vector vs hybrid |
 | `make sweep NAME=a` | `results/sweep_a.csv` | recall and latency for `mhnsw_ef_search` 10 to 160, 5 runs |
 | `make filters` | `results/filters.csv`, `results/filters_plans.csv` | filtered search: recall, short results and time per strategy and filter, 2 runs, plus query plans |
+| `make filter-single` | `results/filter_single.csv` | the same filter with and without a join, across `mhnsw_ef_search`, 2 runs |
 | `make join-path` | `results/join_path.csv` | chunks-only vs join statement on the same index, across `mhnsw_ef_search`, 2 runs |
 | `make examples` | `results/examples.txt` | the SQL tutorial ([TUTORIAL.md](TUTORIAL.md)), run as one script |
 | `make builds` | `results/builds.csv` | recall and hit rates over 20 fresh index builds in a scratch table (your `chunks` table is not changed) |

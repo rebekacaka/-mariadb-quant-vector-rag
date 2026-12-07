@@ -21,7 +21,7 @@ Three ways in, the lightest first. Requirements are in [Setup](#setup).
 
 | You want to | Run | Then read |
 |---|---|---|
-| Learn vector search in plain SQL, without Python models | `make setup-sql`, then `make examples` | [TUTORIAL.md](TUTORIAL.md): thirteen steps, each one statement and its output |
+| Learn vector search in plain SQL, without Python models | `make setup-sql`, then `make examples` | [TUTORIAL.md](TUTORIAL.md): thirteen worked steps with their output, and a checklist |
 | Ask your own questions | `make setup`, then `make search Q="..."`; or, after `make setup-sql`, `make search-light Q="..."` (no PyTorch) | [Ask one question](#ask-one-question), for the flags |
 | Check our findings | `make reproduce` on a loaded database | [FINDINGS.md](FINDINGS.md#summary), the summary of all findings, and [Method](#method) |
 
@@ -31,7 +31,8 @@ Three ways in, the lightest first. Requirements are in [Setup](#setup).
   `c.word_count >= ?` or an `EXISTS` on the link table in the vector query, MariaDB read the HNSW
   index in distance order and dropped rejected rows until `LIMIT` rows passed. For 13
   filters admitting 3% to 93% of the passages, its top 5 matched an exact scan for all 60 questions
-  (recall@5 = 1.000). The usual
+  (recall@5 = 1.000). The exact 1.000 comes from the join, which makes MariaDB search the whole
+  graph; the same kind of filter on `chunks` alone gave 0.967 to 0.990 at the default setting. The usual
   workaround, "take the N nearest, then filter", lost up to 88% of the true top 5.
   **It does not stay that way on larger tables with the default cache:** at 20,906 real passages
   recall@5 fell to 0.810, and it was 1.000 again with a 1 GiB `mhnsw_max_cache_size`.
@@ -67,7 +68,9 @@ the [tutorial](TUTORIAL.md) does.
 
 **1. Put the filter in the vector query, and check the plan reads the index.** MariaDB applies
 the `WHERE` while it reads the index in distance order, and goes on until `LIMIT` rows pass, so a
-filter that rejects most rows makes it read more of the graph, and more as the table grows. On our 5,103 passages the top 5 matched an
+filter that rejects most rows makes it read more of the graph. With a join it searches the whole
+graph, which costs more as the table grows; without one it was approximate (recall@5 0.967 to
+0.990) and faster. On our 5,103 passages the top 5 matched an
 exact scan; on larger tables it depends on the cache and the table's size (rule 3)
 ([findings, section 2](FINDINGS.md#2-filtered-search-in-one-statement)). Taking the N nearest
 first and filtering afterwards can lose most of them.
@@ -179,7 +182,7 @@ see, the database user and the tests are in [SETUP.md](SETUP.md).
 
 ## Learn vector search in MariaDB
 
-[TUTORIAL.md](TUTORIAL.md) teaches MariaDB's vector search in thirteen steps of plain SQL, each with
+[TUTORIAL.md](TUTORIAL.md) teaches MariaDB's vector search in thirteen worked steps of plain SQL and a closing checklist, each with
 its real output: from one stored vector through joins, filters and hybrid search to the traps that
 lose the index. `make setup-sql`, then `make examples`.
 

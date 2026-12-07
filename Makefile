@@ -165,6 +165,11 @@ scale-real: db $(VENV)
 join-path: db $(VENV)
 	$(PY) -m quantrag.join_path $(NAME)
 
+# Filtered recall with and without a join, filter on chunks.word_count, 2 runs:
+# results/filter_single[_$(NAME)].csv
+filter-single: db $(VENV)
+	$(PY) -m quantrag.filter_single $(NAME)
+
 # What the vector index costs: insert time with/without it, build after load, storage,
 # embedding vs search time, 5 runs: results/native_cost[_$(NAME)].csv (scratch tables, dropped)
 native-cost: db $(VENV)
