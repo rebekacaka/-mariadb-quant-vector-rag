@@ -35,7 +35,7 @@ Where we ran it, on 2026-12-06:
   ([Mac check](checks/mac-check-2026-12-06.md)).
 
 PyTorch 2.15 has no build for Intel Macs, so there use `make setup-sql` and `make search-light`,
-which need no PyTorch. On Apple silicon, [requirements.txt](requirements.txt) installs PyTorch's
+which need no PyTorch. `make setup` does the first by itself on an Intel Mac. On Apple silicon, [requirements.txt](requirements.txt) installs PyTorch's
 plain build (its CPU-only `+cpu` build exists only for Linux and Windows); we have not tried
 `make setup` there. Windows is untried: inside WSL 2 it may work unchanged, but outside WSL `make`
 and the `.venv/bin/python` paths will not.

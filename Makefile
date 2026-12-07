@@ -1,4 +1,4 @@
-.PHONY: check-platform setup setup-sql db user schema ingest links questions search eval atlas sweep filters builds m-sweep diversity headline-builds join-path traps restart-effect native-cost deletes cascade-distance plan-stats chunk-size scale scale-ef scale-real cascade-repro concurrency concurrency-size mechanisms search-light onnx-check examples charts check-numbers intervals reproduce reproduce-all test test-db clean compare-repro
+.PHONY: setup setup-sql db user schema ingest links questions search eval atlas sweep filters builds m-sweep diversity headline-builds join-path traps restart-effect native-cost deletes cascade-distance plan-stats chunk-size scale scale-ef scale-real cascade-repro concurrency concurrency-size mechanisms search-light onnx-check examples charts check-numbers intervals reproduce reproduce-all test test-db clean compare-repro
 
 # The Python that creates the virtual environments: `python3.12` if it runs, else `python3`, because
 # a Mac's default is often older. Override with `make setup PYTHON=...`.
@@ -23,11 +23,14 @@ NAME ?=
 # Run name used by `make reproduce`, so it never overwrites the committed results.
 REPRO ?= repro
 
-setup: check-platform $(VENV) user ingest links questions
-
-# PyTorch 2.15 has no Intel-Mac build: say what to run there instead of letting pip fail
-check-platform:
-	@if [ "$(PLATFORM)" = "Darwin-x86_64" ]; then echo "make setup needs PyTorch, which has no current build for Intel Macs. Run instead: make setup-sql, then make examples or make search-light Q=\"...\" (SETUP.md)."; exit 1; fi
+# PyTorch 2.15 has no Intel-Mac build, so there `setup` takes the path without it by itself. We chose
+# that over installing an older, untested PyTorch, at the cost of no `make search` or `make eval` there.
+ifeq ($(PLATFORM),Darwin-x86_64)
+setup: setup-sql
+	@echo 'Intel Mac: loaded without PyTorch. Ask questions with: make search-light Q="..."'
+else
+setup: $(VENV) user ingest links questions
+endif
 
 # Load everything without PyTorch or the model: the passage vectors come from the committed
 # snapshot data_quant/chunk_vectors.f32.gz. Enough for the SQL tutorial; `make search` needs `make setup`.
