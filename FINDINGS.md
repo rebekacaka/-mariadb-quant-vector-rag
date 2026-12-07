@@ -490,12 +490,24 @@ Recall@5 of the filtered search in one statement (the **index** strategy of
   behind the advice in [section 4](#4-every-index-build-is-a-different-graph) to keep
   `mhnsw_max_cache_size` above the size of the index. Why the cache changes results, and not only
   speed, is our reading of the server code in section 4, not something we measured.
-- **At 102,060 rows a large cache is not enough on its own.** Filtered recall was 0.887 to 0.973,
-  not 1.000. Without a filter, recall@10 through the index fell from 0.868 to 0.935 at 25,515 rows
-  to 0.163 to 0.288 at 102,060, with either cache. We have not found out why. One possible cause,
-  untested: with 19 copies of each passage at almost the same distance, a search that keeps only
-  20 candidates (`mhnsw_ef_search`) misses most of a question's 10 nearest; a filtered search reads
-  further, until enough rows pass. We did not try a larger `mhnsw_ef_search` at this size.
+- **At 102,060 rows a large cache is not enough on its own: the search is too narrow.** Filtered
+  recall was 0.887 to 0.973, not 1.000, and without a filter recall@10 through the index fell from
+  0.868 to 0.935 at 25,515 rows to 0.163 to 0.288 at 102,060, with either cache. A second
+  experiment ([quantrag/scale_ef.py](quantrag/scale_ef.py), `make scale-ef`, 2 runs,
+  [results/scale_ef.csv](results/scale_ef.csv)) rebuilt the same rows with the 1 GiB cache and
+  widened the search:
+
+  | Rows | `mhnsw_ef_search` 20 (default) | 80 | 160 | 640 |
+  |---|---|---|---|---|
+  | 5,103 | 0.915 to 0.940 | 0.985 to 0.988 | 0.990 to 0.997 | 1.000 |
+  | 25,515 | 0.908 to 0.927 | 0.963 to 0.980 | 0.990 | 0.997 to 1.000 |
+  | 102,060 | 0.203 to 0.223 | 0.432 to 0.492 | 0.573 to 0.582 | 0.797 to 0.813 |
+
+  So the default width, enough up to 25,515 rows, is far too small at 102,060, and even 640 does
+  not bring recall back. We also checked whether the "misses" were only other copies at the same
+  distance: counting any returned row no farther than the exact 10th gave the same recall in every
+  line, so the rows returned are really farther. The median search took 0.5 to 2.0 ms at 20 and 1.5
+  to 1.6 ms at 640 on the largest table.
 - **Filtering afterwards gets worse with size.** Taking the 100 nearest first and filtering after
   them found 0.483 to 0.553 of the true top 5 under the `risk` and `linked` filters at 5,103 rows,
   and 0.057 to 0.220 at 102,060.
@@ -537,6 +549,7 @@ Each experiment has its own target (setup and the database are in the README's [
 | `make cascade-repro` | `results/cascade_repro.txt` | the cascade on a euclidean and a cosine index of 1,000 random vectors in plain SQL, with a direct delete as control, 2 runs |
 | `make chunk-size` | `results/chunk_size.csv`, `results/chunk_size_questions.csv` | passages of at most 100, 200 and 400 words and 200 with 50 words of overlap, in a scratch table: hit rates and verdicts through the index and by exact scan, recall@10, fixed/broke vs 200 words, 2 runs |
 | `make scale` | `results/scale.csv` | 5,103 to 102,060 rows (passages plus synthetic copies) in a scratch table, under the default 16 MiB and a 1 GiB `mhnsw_max_cache_size`: recall and median time without a filter and per filter and strategy, index size, insert time, 2 runs |
+| `make scale-ef` | `results/scale_ef.csv` | unfiltered recall@10 at 5,103, 25,515 and 102,060 rows with a 1 GiB cache, `mhnsw_ef_search` 20 to 640, by id and by distance, 2 runs |
 | `make plan-stats` | `results/plan_stats.csv` | the plans of tutorial steps 4 and 5 straight after a load, and after waiting, reading the statistics or `ANALYZE TABLE`, 3 builds each, 2 runs |
 | `make concurrency` | `results/concurrency.csv` | passages inserted while another session reads: found through the index, per isolation level, 6 builds each |
 | `make onnx-check` | `results/onnx_check.csv` | the ONNX export against sentence-transformers: question vectors, their top 10, every stored passage vector, 2 runs |

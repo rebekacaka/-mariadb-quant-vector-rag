@@ -268,9 +268,9 @@ you can compare them without overwriting anything. Index-dependent numbers (reca
 will differ a little from ours, because your index is a different build: expect them inside the
 ranges in [Every index build is a different graph](FINDINGS.md#4-every-index-build-is-a-different-graph).
 
-`make reproduce-all` runs the same, plus the ten longer experiments (`builds`, `m-sweep`,
-`deletes`, `cascade-distance`, `plan-stats`, `chunk-size`, `scale`, `concurrency`, `mechanisms`,
-`restart-effect`), also
+`make reproduce-all` runs the same, plus the eleven longer experiments (`builds`, `m-sweep`,
+`deletes`, `cascade-distance`, `plan-stats`, `chunk-size`, `scale`, `scale-ef`,
+`concurrency`, `mechanisms`, `restart-effect`), also
 into `*_repro.csv` files. They
 work on scratch copies of the tables, so your data is not changed, but the database server is
 restarted several times. On our laptop the whole run took 17 minutes, before `cascade-distance`
@@ -522,7 +522,9 @@ The short version. Every table, chart, caveat and the conditions of each measure
 10. **With twenty times more vectors, the cache decides filtered recall.** Grown with synthetic
     copies to 102,060 rows, the filtered search fell to recall@5 0.320 to 0.627 under the default
     16 MiB `mhnsw_max_cache_size`, and stayed at 0.887 to 0.973 with 1 GiB. Up to 25,515 rows, 1 GiB
-    kept it at 0.987 to 1.000. [More](FINDINGS.md#10-twenty-times-more-vectors-the-cache-decides-filtered-recall)
+    kept it at 0.987 to 1.000. Without a filter, the default
+    `mhnsw_ef_search` of 20 found only 0.203 to 0.223 of the true top 10 at 102,060 rows, and 640
+    found 0.797 to 0.813. [More](FINDINGS.md#10-twenty-times-more-vectors-the-cache-decides-filtered-recall)
 
 ## Method
 
@@ -552,9 +554,9 @@ The short version. Every table, chart, caveat and the conditions of each measure
    ([quantrag/restart_effect.py](quantrag/restart_effect.py)) restarts the server between passes;
    `make onnx-check` ([quantrag/onnx_check.py](quantrag/onnx_check.py)) compares the two embedders.
    All read the questions loaded by `make questions`. `make reproduce` reruns the eight short ones
-   (about a minute and a half); `make reproduce-all` adds the ten long ones (`builds`, `m-sweep`,
-   `deletes`, `cascade-distance`, `plan-stats`, `chunk-size`, `scale`, `concurrency`,
-   `mechanisms`, `restart-effect`; 17 minutes on our laptop before `cascade-distance`,
+   (about a minute and a half); `make reproduce-all` adds the eleven long ones (`builds`, `m-sweep`,
+   `deletes`, `cascade-distance`, `plan-stats`, `chunk-size`, `scale`, `scale-ef`,
+   `concurrency`, `mechanisms`, `restart-effect`; 17 minutes on our laptop before `cascade-distance`,
    `plan-stats`, `chunk-size` and `scale` were added, which take about 4, 4, 30 and 50 minutes). Neither
    runs `onnx-check`, which installs onnxruntime and downloads the model's ONNX export first.
 5. Every query vector is converted to MariaDB's binary format once, before timing. Each timed pass
