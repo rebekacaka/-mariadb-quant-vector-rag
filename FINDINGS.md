@@ -382,6 +382,13 @@ Raw data: [results/deletes.csv](results/deletes.csv).
   remain after the delete, and the index returned fewer than 10 for 55 questions. So neither the
   larger `M` nor the small table explains the report's euclidean result; we have not found what
   does.
+
+  The same effect without our corpus, in one SQL file anyone can run
+  ([sql/cascade_repro.sql](sql/cascade_repro.sql), `make cascade-repro`, 2 runs,
+  [results/cascade_repro.txt](results/cascade_repro.txt)): 1,000 random vectors of 8 numbers,
+  `M=16`, 100 of them removed by a cascade. Asked for the 100 nearest (with `mhnsw_ef_search`
+  raised to 400), the euclidean index returned 1 and 2 rows and the cosine index 11 and 13. After
+  the same rows were deleted directly, both indexes returned all 100.
   Why: in the server source (`sql/handler.cc`, 11.8
   branch), the vector index is updated from `handler::ha_delete_row` (`hlindexes_on_delete`), the
   call a `DELETE` statement goes through. Triggers are known not to fire on cascades because InnoDB
@@ -477,6 +484,7 @@ Each experiment has its own target (setup and the database are in the README's [
 | `make native-cost` | `results/native_cost.csv` | insert time with and without the vector index, index size, embedding vs search time, 5 runs |
 | `make deletes` | `results/deletes.csv` | recall, empty results and graph size after deletes (direct and by cascade), updates and re-inserts, 10 builds each |
 | `make cascade-distance` | `results/cascade_distance.csv` | cascade delete vs direct delete with a cosine and a euclidean index, at `M=6` and `M=16` and on a 46-passage table, 3 builds each, 2 runs |
+| `make cascade-repro` | `results/cascade_repro.txt` | the cascade on a euclidean and a cosine index of 1,000 random vectors in plain SQL, with a direct delete as control, 2 runs |
 | `make chunk-size` | `results/chunk_size.csv`, `results/chunk_size_questions.csv` | passages of at most 100, 200 and 400 words and 200 with 50 words of overlap, in a scratch table: hit rates and verdicts through the index and by exact scan, recall@10, fixed/broke vs 200 words, 2 runs |
 | `make plan-stats` | `results/plan_stats.csv` | the plans of tutorial steps 4 and 5 straight after a load, and after waiting, reading the statistics or `ANALYZE TABLE`, 3 builds each, 2 runs |
 | `make concurrency` | `results/concurrency.csv` | passages inserted while another session reads: found through the index, per isolation level, 6 builds each |

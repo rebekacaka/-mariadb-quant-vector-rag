@@ -446,7 +446,8 @@ The short version. Every table, chart, caveat and the conditions of each measure
 6. **One passage per article** found the correct article for 2 more of 60 questions; not
    significant. [More](FINDINGS.md#6-one-passage-per-article-finds-two-more-answers-not-significantly)
 7. **A foreign-key cascade damages the vector index; a direct delete does not.** This held for a
-   cosine and a euclidean index, at `M=6` and `M=16`, and on a 46-row table. Ordinary deletes and
+   cosine and a euclidean index, at `M=6` and `M=16`, on a 46-row table, and in a one-file SQL
+   reproduction with random vectors ([sql/cascade_repro.sql](sql/cascade_repro.sql)). Ordinary deletes and
    updates change the index in the same transaction.
    [More](FINDINGS.md#7-deletes-updates-and-other-sessions)
 8. **The source text has formula residue**, and 194 of 5,103 passages exceed the model's 512
