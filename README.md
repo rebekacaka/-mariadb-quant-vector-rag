@@ -15,6 +15,16 @@ Developed against **MariaDB 11.8.9** (Docker image `mariadb:11.8.9`), Python 3.1
 in [Vector Functions](https://mariadb.com/docs/server/reference/sql-structure/vectors/vector-functions), and settings such as `mhnsw_ef_search` in
 [Vector System Variables](https://mariadb.com/docs/server/reference/sql-structure/vectors/vector-system-variables).
 
+## Documents
+
+| File | What is in it |
+|---|---|
+| This README | an example, the headline results, the data model, method and limitations |
+| [TUTORIAL.md](TUTORIAL.md) | vector search in MariaDB, step by step in plain SQL |
+| [FINDINGS.md](FINDINGS.md) | every finding with its numbers, and the command that reproduces it |
+| [DESIGN.md](DESIGN.md) | why the index and search settings are what they are |
+| [SETUP.md](SETUP.md) | requirements, platforms, search flags, reruns and tests |
+
 ## Ask one question
 
 After `make setup` ([Setup](#setup)):

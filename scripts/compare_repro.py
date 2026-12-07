@@ -3,7 +3,7 @@
 Every index build is a different graph and every machine has its own speed, so a rerun is never
 byte-identical. What should hold is the quality figures: for each experiment, rows are grouped by
 what was tested (strategy, ``ef_search``, condition, ...), and the rerun's mean of ``recall``,
-``hit1``, ``hit5`` and the share of rows ``found`` must lie within the range of the committed runs'
+``hit1`` and ``hit5`` must lie within the range of the committed runs'
 means, widened by ``TOLERANCE``. Times and sizes are not compared: they describe the machine.
 We chose a range over a single committed mean because builds differ by more than any fixed
 tolerance in some experiments, at the cost of a loose check where the committed runs vary widely.
