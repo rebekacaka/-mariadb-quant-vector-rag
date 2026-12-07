@@ -328,7 +328,8 @@ identical recall): recall@10 against the exact scan for the 60 questions.
   2.1 to 2.2 ms at 5,103 and 10,000). The joined search is as wide as the table.
 - A join is not the cheap way to an exact answer: the single-table form is already exact at
   `ef_search` 1,000 (0.8 ms).
-- The same path is why filtered search in one statement (section 2) loses nothing.
+- The same path is why filtered search in one statement (section 2) lost nothing at 5,103 passages
+  with the index in the cache; section 10 shows where it does lose.
 
 **Converting the query vector inside `ORDER BY` made the exact search about 100 times slower.**
 In short: `VEC_FromText` in the statement is evaluated again for every row compared, so convert the
@@ -663,7 +664,7 @@ Each experiment has its own target (setup and the database are in the README's [
 | `make chunk-size` | `results/chunk_size.csv`, `results/chunk_size_questions.csv` | passages of at most 100, 200 and 400 words and 200 with 50 words of overlap, in a scratch table: hit rates and verdicts through the index and by exact scan, recall@10, fixed/broke vs 200 words, 2 runs |
 | `make scale` | `results/scale.csv` | 5,103 to 102,060 rows (passages plus synthetic copies) in a scratch table, under the default 16 MiB and a 1 GiB `mhnsw_max_cache_size`: recall and median time without a filter and per filter and strategy, index size, insert time, 2 runs |
 | `make scale-ef` | `results/scale_ef.csv` | unfiltered recall@10 at 5,103, 25,515 and 102,060 rows with a 1 GiB cache, `mhnsw_ef_search` 20 to 640, by id and by distance, 2 runs |
-| `make scale-real` | `results/scale_real.csv` | the scale test with 15,803 real extra passages (downloads 900 articles first): the same filters, strategies and caches, and a wider `mhnsw_ef_search` at the largest size, 2 runs |
+| `make scale-real` | `results/scale_real.csv` | the scale test with 15,803 real extra passages (from the committed text of 900 more articles): the same filters, strategies and caches, and a wider `mhnsw_ef_search` at the largest size, 2 runs |
 | `make plan-stats` | `results/plan_stats.csv` | the plans of tutorial steps 4 and 5 straight after a load, and after waiting, reading the statistics or `ANALYZE TABLE`, 3 builds each, 2 runs |
 | `make concurrency` | `results/concurrency.csv` | passages inserted while another session reads: found through the index, per isolation level, 6 builds each |
 | `make concurrency-size` | `results/concurrency_size.csv` | one passage inserted on 30 to 5,103 rows while a reader searches before, or before and after, the commit; REPEATABLE READ, READ COMMITTED and `FLUSH TABLES`, 10 trials, 2 runs |

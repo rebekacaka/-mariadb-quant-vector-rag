@@ -8,7 +8,9 @@ extra text is close to the subject. The first ``ARTICLES`` of them are downloade
 The chosen titles and the revision each text came from are written to
 ``data_quant/scale_titles.tsv`` (committed). If that file exists, its titles are downloaded again;
 Wikipedia serves today's text, so an article edited since can differ from the recorded revision.
-The text itself goes to ``data_quant/scale_pages.jsonl``, which is not committed.
+The text itself goes to ``data_quant/scale_pages.jsonl``. The copy the results were measured on is
+committed compressed (``data_quant/scale_pages.jsonl.gz``), because Wikipedia only serves today's
+text; ``make scale-real`` reads that copy, so this script is not needed to repeat the experiment.
 
 Usage: .venv-sql/bin/python -m scripts.fetch_scale_corpus
 """

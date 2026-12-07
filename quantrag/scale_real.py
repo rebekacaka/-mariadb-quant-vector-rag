@@ -18,13 +18,17 @@ run with a wider ``mhnsw_ef_search`` (``WIDE_EF``). ``RUNS`` runs, each with fre
 cache as root and restores the default; the real tables are never modified. The extra vectors are
 cached in ``data_quant/scale_vectors.npy`` (not committed).
 
+The measured text is committed, compressed, in ``data_quant/scale_pages.jsonl.gz`` (Wikipedia,
+CC BY-SA; titles and revisions in ``data_quant/scale_titles.tsv``), so a rerun uses the same words.
+
 Writes ``results/scale_real.csv`` (the columns of ``results/scale.csv`` plus ef_search), or
 ``results/scale_real_<run>.csv``.
 
-Usage: .venv/bin/python -m scripts.fetch_scale_corpus && make scale-real
+Usage: .venv/bin/python -m quantrag.scale_real [run_name]   (or: make scale-real)
 """
 
 import csv
+import gzip
 import json
 import os
 import sys
@@ -47,7 +51,7 @@ SIZES = [5103, 10206, 25515]
 WIDE_EF = [160, 640]
 SEED = 20261207
 MAX_WORDS = 200
-PAGES_FILE = "data_quant/scale_pages.jsonl"
+PAGES_FILE = "data_quant/scale_pages.jsonl.gz"
 VECTORS_FILE = "data_quant/scale_vectors.npy"
 SET_EF_SQL = "SET SESSION mhnsw_ef_search = %s"
 
@@ -65,7 +69,7 @@ def extra_vectors() -> np.ndarray:
     if os.path.exists(VECTORS_FILE):
         return np.load(VECTORS_FILE)
     texts: List[str] = []
-    with open(PAGES_FILE, encoding="utf-8") as f:
+    with gzip.open(PAGES_FILE, "rt", encoding="utf-8") as f:
         for line in f:
             page = json.loads(line)
             texts += [c["text"] for c in chunk_article(page["title"], page["text"], MAX_WORDS)]

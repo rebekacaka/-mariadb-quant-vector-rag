@@ -155,10 +155,9 @@ scale-ef: db $(VENV)
 concurrency-size: db $(VENV)
 	$(PY) -m quantrag.concurrency_size $(NAME)
 
-# The scale test with real extra Wikipedia passages instead of synthetic copies (downloads them
-# first if missing, then embeds them once): results/scale_real[_$(NAME)].csv. Sets the cache as root.
+# The scale test with real extra Wikipedia passages (committed text) instead of synthetic copies;
+# embeds them once: results/scale_real[_$(NAME)].csv. Sets the cache as root.
 scale-real: db $(VENV)
-	test -f data_quant/scale_pages.jsonl || $(PY) -m scripts.fetch_scale_corpus
 	$(PY) -m quantrag.scale_real $(NAME)
 
 # Same index, two statement shapes: recall and time of chunks-only vs join across

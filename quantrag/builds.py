@@ -32,10 +32,9 @@ import os
 import statistics
 import sys
 import time
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence, Tuple
 
 from pymysql.cursors import Cursor
-from sentence_transformers import SentenceTransformer
 
 from quantrag.db import connect
 from quantrag.embedding import embed, load_model, to_vector_text
@@ -43,6 +42,9 @@ from quantrag.evaluate import EXACT_SQL, K
 from quantrag.metrics import overlap_recall, spread
 from quantrag.runs import results_path
 from quantrag.search import QUERY_PREFIX
+
+if TYPE_CHECKING:      # the model's library is only needed for the type; unit tests run without it
+    from sentence_transformers import SentenceTransformer
 
 BUILDS = 10
 RUNS = 2
@@ -125,7 +127,7 @@ def build_and_score(questions: List[Question], index_ddl: Optional[str] = None,
         conn.close()
 
 
-def load_questions(model: SentenceTransformer) -> List[Question]:
+def load_questions(model: "SentenceTransformer") -> List[Question]:
     """Embed the questions, convert each vector once, and compute its exact top 10 on chunks."""
     conn = connect()
     cursor = conn.cursor()

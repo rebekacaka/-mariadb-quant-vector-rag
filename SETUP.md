@@ -155,8 +155,9 @@ All read the questions loaded by `make questions`. `make reproduce` reruns the e
 `plan-stats`, `chunk-size` and `scale` were added, which take about 4, 4, 30 and 50 minutes). Neither
 runs `onnx-check`, which installs onnxruntime and downloads the model's ONNX export first.
 
-`make scale-real` is not part of `reproduce-all`: it first downloads 900 Wikipedia articles, which
-took about two hours with the server's rate limits, then embeds and measures for about 25 minutes.
+`make scale-real` is not part of `reproduce-all`: it embeds 15,803 passages and measures for about
+25 minutes. It reads the committed text of the 900 extra articles
+(`data_quant/scale_pages.jsonl.gz`), so no download is needed.
 
 ## Tests
 
