@@ -1,7 +1,7 @@
 -- Learn vector search in MariaDB, one statement at a time.
 --
 -- This file is the tutorial in TUTORIAL.md ("Learn vector search in MariaDB") as one runnable
--- script, all ten steps. Every search uses the same question vector, @q:
+-- script, all eleven steps. Every search uses the same question vector, @q:
 -- the stored embedding of the introduction of the article "Implied volatility". Using a stored
 -- vector means no Python and no embedding model are needed: only the loaded database.
 --
@@ -142,3 +142,18 @@ JOIN articles a ON a.article_id = ranked.article_id
 WHERE ranked.rn = 1
 ORDER BY ranked.distance, ranked.chunk_id
 LIMIT 5;
+
+
+-- Step 11. Let the index choose the distance. VEC_DISTANCE() computes the distance the column's
+-- vector index was built with (cosine here), so it uses the index and cannot pick the wrong
+-- metric. An index declared without DISTANCE or M takes the server defaults shown first: a plain
+-- `VECTOR INDEX (embedding)` would be euclidean, and the cosine searches above would skip it.
+SELECT @@mhnsw_default_distance AS default_distance, @@mhnsw_default_m AS default_m;
+
+EXPLAIN
+SELECT chunk_id, VEC_DISTANCE(embedding, @q) AS distance
+FROM chunks ORDER BY distance LIMIT 5;
+
+SELECT chunk_id, ROUND(VEC_DISTANCE(embedding, @q), 3) AS distance,
+       ROUND(VEC_DISTANCE_COSINE(embedding, @q), 3) AS cosine
+FROM chunks ORDER BY VEC_DISTANCE(embedding, @q) LIMIT 3;

@@ -188,13 +188,13 @@ onnx-check: db $(VENV)
 	$(PY) -m pip install -q -r requirements-onnx.txt
 	$(PY) -m quantrag.onnx_check $(NAME)
 
-# The tutorial (TUTORIAL.md) as one script (no Python needed); output kept in results/examples.txt
 # MDEV-41227 in plain SQL: a cascade delete on a euclidean and a cosine index of 1,000 random
 # 8-number vectors, and a direct delete as control, 2 runs: results/cascade_repro.txt
 cascade-repro: db
 	for run in 1 2; do echo "run $$run"; docker compose exec -T db sh -c 'mariadb -u"$$MARIADB_USER" -p"$$MARIADB_PASSWORD" --table "$$MARIADB_DATABASE"' < sql/cascade_repro.sql; done > results/cascade_repro.txt
 	cat results/cascade_repro.txt
 
+# The tutorial (TUTORIAL.md) as one script (no Python needed); output kept in results/examples.txt
 examples: db
 	docker compose exec -T db sh -c 'mariadb -u"$$MARIADB_USER" -p"$$MARIADB_PASSWORD" --default-character-set=utf8mb4 --table --verbose "$$MARIADB_DATABASE"' < sql/examples.sql > results/examples.txt
 	cat results/examples.txt
