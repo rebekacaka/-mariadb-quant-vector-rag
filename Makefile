@@ -234,10 +234,11 @@ reproduce: questions
 compare-repro: $(SQL_VENV)
 	$(SQL_PY) -m scripts.compare_repro $(REPRO)
 
-# Everything `reproduce` runs, plus the thirteen long experiments (scratch builds and server restarts),
+# Everything `reproduce` runs, plus fourteen more experiments (scratch builds and server restarts),
 # also into *_$(REPRO) files: your quantrag tables are not changed, but the server is restarted.
 reproduce-all: reproduce
 	$(PY) -m scripts.headline_builds $(REPRO)
+	$(PY) -m quantrag.filter_single $(REPRO)
 	$(PY) -m quantrag.builds $(REPRO)
 	$(PY) -m quantrag.m_sweep $(REPRO)
 	$(PY) -m quantrag.deletes $(REPRO)

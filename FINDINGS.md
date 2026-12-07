@@ -325,7 +325,8 @@ cases showed it was the rounding.
 
 **A join that sorts by distance takes a slower path that is exact.** In short: when `chunks` is
 joined to another table in the same `ORDER BY ... LIMIT`, MariaDB searches the whole HNSW graph,
-so the answer is exact, `mhnsw_ef_search` has no effect, and each search costs about 2.5 ms more.
+so the answer was exact, `mhnsw_ef_search` had no effect, and each search cost about 2.5 ms more
+(measured at 5,103 passages; at 102,060 rows the joined search was no longer exact, section 10).
 Put the vector search in a derived table ([tutorial step 2](TUTORIAL.md#2-find-the-nearest-passages)) to keep the fast approximate path.
 
 An experiment ([quantrag/join_path.py](quantrag/join_path.py), `make join-path`, 2 runs with

@@ -70,7 +70,8 @@ the [tutorial](TUTORIAL.md) does.
 the `WHERE` while it reads the index in distance order, and goes on until `LIMIT` rows pass, so a
 filter that rejects most rows makes it read more of the graph. With a join it searches the whole
 graph, which costs more as the table grows; without one it was approximate (recall@5 0.967 to
-0.990) and faster. On our 5,103 passages the top 5 matched an
+0.990) and faster. The join's exactness was shown at 5,103 passages only: at 102,060 rows it was
+not exact even with 1 GiB of cache (rule 3). On our 5,103 passages the top 5 matched an
 exact scan; on larger tables it depends on the cache and the table's size (rule 3)
 ([findings, section 2](FINDINGS.md#2-filtered-search-in-one-statement)). Taking the N nearest
 first and filtering afterwards can lose most of them.

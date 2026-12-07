@@ -23,7 +23,7 @@ from typing import Dict, List, Sequence, Tuple
 TOLERANCE = 0.05
 METRICS = ("recall", "hit1", "hit5")
 # columns that say what was tested; run and build only say which repetition it was
-KEYS = ("variant", "method", "filter", "strategy", "oversample", "ef_search", "shape", "condition",
+KEYS = ("variant", "method", "filter", "min_words", "strategy", "oversample", "ef_search", "shape", "condition",
         "m", "size", "distance", "cache", "copies", "rows", "measure", "setting", "part", "action",
         "phase", "statement", "category")
 REPEATS = ("run", "build")

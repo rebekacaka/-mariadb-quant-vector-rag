@@ -112,7 +112,7 @@ you can compare them without overwriting anything. Index-dependent numbers (reca
 will differ a little from ours, because your index is a different build: expect them inside the
 ranges in [Every index build is a different graph](FINDINGS.md#4-every-index-build-is-a-different-graph).
 
-`make reproduce-all` runs the same, plus the thirteen longer experiments (`headline-builds`, `builds`, `m-sweep`,
+`make reproduce-all` runs the same, plus fourteen more experiments (`headline-builds`, `filter-single`, `builds`, `m-sweep`,
 `deletes`, `cascade-distance`, `plan-stats`, `chunk-size`, `scale`, `scale-ef`,
 `concurrency`, `concurrency-size`, `mechanisms`, `restart-effect`), also
 into `*_repro.csv` files. They
@@ -153,12 +153,14 @@ and re-embeds the corpus into a scratch table;
 ([quantrag/restart_effect.py](quantrag/restart_effect.py)) restarts the server between passes;
 `make onnx-check` ([quantrag/onnx_check.py](quantrag/onnx_check.py)) compares the two embedders.
 All read the questions loaded by `make questions`. `make reproduce` reruns the eight short ones
-(about a minute and a half); `make reproduce-all` adds the thirteen long ones (`headline-builds`, `builds`, `m-sweep`,
+(about a minute and a half); `make reproduce-all` adds fourteen more (`headline-builds`, `filter-single`, `builds`, `m-sweep`,
 `deletes`, `cascade-distance`, `plan-stats`, `chunk-size`, `scale`, `scale-ef`,
 `concurrency`, `concurrency-size`, `mechanisms`, `restart-effect`; about two and a half hours on our laptop). Neither
 runs `onnx-check`, which installs onnxruntime and downloads the model's ONNX export first.
 
-`make scale-real` is not part of `reproduce-all`: it embeds 15,803 passages and measures for about
+`make cascade-repro` (the plain-SQL reproduction of the cascade damage) and `make scale-real` are
+not part of `reproduce-all`. The first rewrites `results/cascade_repro.txt` and takes no run name.
+`make scale-real` embeds 15,803 passages and measures for about
 25 minutes. It reads the committed text of the 900 extra articles
 (`data_quant/scale_pages.jsonl.gz`), so no download is needed.
 
