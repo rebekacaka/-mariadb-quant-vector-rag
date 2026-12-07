@@ -206,3 +206,36 @@ LIMIT 5
 | Black–Scholes model   | The volatility smile                         |    0.165 |
 | Option (finance)      | Stochastic volatility models                 |    0.211 |
 +-----------------------+----------------------------------------------+----------+
+--------------
+SELECT @@mhnsw_default_distance AS default_distance, @@mhnsw_default_m AS default_m
+--------------
+
++------------------+-----------+
+| default_distance | default_m |
++------------------+-----------+
+| euclidean        |         6 |
++------------------+-----------+
+--------------
+EXPLAIN
+SELECT chunk_id, VEC_DISTANCE(embedding, @q) AS distance
+FROM chunks ORDER BY distance LIMIT 5
+--------------
+
++------+-------------+--------+-------+---------------+-----------+---------+------+------+-------+
+| id   | select_type | table  | type  | possible_keys | key       | key_len | ref  | rows | Extra |
++------+-------------+--------+-------+---------------+-----------+---------+------+------+-------+
+|    1 | SIMPLE      | chunks | index | NULL          | embedding | 1538    | NULL | 5    |       |
++------+-------------+--------+-------+---------------+-----------+---------+------+------+-------+
+--------------
+SELECT chunk_id, ROUND(VEC_DISTANCE(embedding, @q), 3) AS distance,
+       ROUND(VEC_DISTANCE_COSINE(embedding, @q), 3) AS cosine
+FROM chunks ORDER BY VEC_DISTANCE(embedding, @q) LIMIT 3
+--------------
+
++----------+----------+--------+
+| chunk_id | distance | cosine |
++----------+----------+--------+
+|      162 |    0.000 |  0.000 |
+|      163 |    0.137 |  0.137 |
+|      173 |    0.142 |  0.142 |
++----------+----------+--------+

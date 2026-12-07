@@ -1,6 +1,6 @@
 # Learn vector search in MariaDB
 
-Ten steps, from one stored vector to hybrid search, in plain SQL. Run them after
+Eleven steps, from one stored vector to hybrid search, in plain SQL. Run them after
 [Setup](README.md#setup) in the README; `make setup-sql` is enough. They need only the database, no Python. All the steps are in
 [sql/examples.sql](sql/examples.sql): `make examples` runs them and saves the output to
 [results/examples.txt](results/examples.txt), which is where every table below comes from. To try
@@ -270,6 +270,53 @@ LIMIT 5;
 Whether one passage per article finds more correct answers is measured in
 [FINDINGS.md, section 6](FINDINGS.md#6-one-passage-per-article-finds-two-more-answers-not-significantly).
 
+## 11. Let the index choose the distance
+
+Every search above names its metric: `VEC_DISTANCE_COSINE`. The index was built for cosine
+(`DISTANCE=COSINE` in [sql/01_schema.sql](sql/01_schema.sql)), and a query with another metric
+cannot use it ([query traps](FINDINGS.md#5-query-traps)). The generic `VEC_DISTANCE()` computes
+whichever distance the column's vector index was built with, so it keeps the index and cannot pick
+the wrong one. An index declared without `DISTANCE` or `M` takes the server's defaults:
+
+```sql
+SELECT @@mhnsw_default_distance AS default_distance, @@mhnsw_default_m AS default_m;
+```
+
+| default_distance | default_m |
+|---|---|
+| euclidean | 6 |
+
+So a plain `VECTOR INDEX (embedding)` would have been euclidean, and every cosine search in this
+tutorial would have skipped it. With `VEC_DISTANCE()` the plan reads the index:
+
+```sql
+EXPLAIN
+SELECT chunk_id, VEC_DISTANCE(embedding, @q) AS distance
+FROM chunks ORDER BY distance LIMIT 5;
+```
+
+| table | type | key | rows |
+|---|---|---|---|
+| chunks | index | embedding | 5 |
+
+and the distances are the cosine ones:
+
+```sql
+SELECT chunk_id, ROUND(VEC_DISTANCE(embedding, @q), 3) AS distance,
+       ROUND(VEC_DISTANCE_COSINE(embedding, @q), 3) AS cosine
+FROM chunks ORDER BY VEC_DISTANCE(embedding, @q) LIMIT 3;
+```
+
+| chunk_id | distance | cosine |
+|---|---|---|
+| 162 | 0.000 | 0.000 |
+| 163 | 0.137 | 0.137 |
+| 173 | 0.142 | 0.142 |
+
+The project's own statements name `VEC_DISTANCE_COSINE` all the same: it says in the query what
+the ranking means, and a test ([tests/test_db.py](tests/test_db.py)) checks that the plans use
+the index.
+
 ## Further reading
 
 MariaDB's own documentation of what these steps use:
@@ -277,8 +324,9 @@ MariaDB's own documentation of what these steps use:
 - [CREATE TABLE with Vectors](https://mariadb.com/docs/server/reference/sql-structure/vectors/create-table-with-vectors): the `VECTOR(384)` column and the
   `VECTOR INDEX ... M=6 DISTANCE=COSINE` of [sql/01_schema.sql](sql/01_schema.sql).
 - [Vector Functions](https://mariadb.com/docs/server/reference/sql-structure/vectors/vector-functions): `VEC_ToText` (step 1), `VEC_DISTANCE_COSINE`
-  (every search), and `VEC_FromText`, which the project's Python code uses to turn a question's
+  (every search), `VEC_DISTANCE` (step 11), and `VEC_FromText`, which the project's Python code uses to turn a question's
   vector into MariaDB's format.
 - [Vector System Variables](https://mariadb.com/docs/server/reference/sql-structure/vectors/vector-system-variables): `mhnsw_ef_search`, which trades recall
-  for time ([README, Design decisions](README.md#design-decisions)), and `mhnsw_max_cache_size`.
+  for time ([README, Design decisions](README.md#design-decisions)), `mhnsw_max_cache_size`, and
+  `mhnsw_default_distance` and `mhnsw_default_m` (step 11).
 - [Vectors](https://mariadb.com/docs/server/reference/sql-structure/vectors): the overview these pages belong to.

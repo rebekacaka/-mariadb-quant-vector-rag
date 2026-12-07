@@ -21,16 +21,17 @@ Three ways in, the lightest first. Requirements are in [Setup](#setup).
 
 | You want to | Run | Then read |
 |---|---|---|
-| Learn vector search in plain SQL, without Python models | `make setup-sql`, then `make examples` | [TUTORIAL.md](TUTORIAL.md): ten steps, each one statement and its output |
+| Learn vector search in plain SQL, without Python models | `make setup-sql`, then `make examples` | [TUTORIAL.md](TUTORIAL.md): eleven steps, each one statement and its output |
 | Ask your own questions | `make setup`, then `make search Q="..."`; or, after `make setup-sql`, `make search-light Q="..."` (no PyTorch) | [Ask one question](#ask-one-question), for the flags |
 | Check our findings | `make reproduce` on a loaded database | [What we found](#what-we-found) and [Method](#method) |
 
 ## Contents
 
 - [Headline results](#headline-results)
+- [Four rules to take away](#four-rules-to-take-away): the statements, ready to paste
 - [Ask one question](#ask-one-question)
 - [Setup](#setup)
-- [Learn vector search in MariaDB](#learn-vector-search-in-mariadb): ten steps in [TUTORIAL.md](TUTORIAL.md)
+- [Learn vector search in MariaDB](#learn-vector-search-in-mariadb): eleven steps in [TUTORIAL.md](TUTORIAL.md)
 - [How it works](#how-it-works)
 - [Data model](#data-model)
 - [Design decisions](#design-decisions)
@@ -63,6 +64,61 @@ Three ways in, the lightest first. Requirements are in [Setup](#setup).
   ([deletes, updates and other sessions](FINDINGS.md#7-deletes-updates-and-other-sessions))
 - Adding keyword search to vector search **fixed 5 questions and broke 3**: no clear overall gain.
   All 60 question labels were reviewed by a team member who did not write them, and all were kept.
+
+## Four rules to take away
+
+What our measurements say for anyone putting vector search into MariaDB 11.8, each with the
+statement to use. `@q` is the question's vector, as in the [tutorial](TUTORIAL.md).
+
+**1. Put the filter in the vector query, and check the plan reads the index.** MariaDB applies
+the `WHERE` while it reads the index in distance order, so the top 5 stays exact
+([findings, section 2](FINDINGS.md#2-filtered-search-in-one-statement)). Taking the N nearest
+first and filtering afterwards can lose most of them.
+
+```sql
+SELECT a.title, VEC_DISTANCE_COSINE(c.embedding, @q) AS distance
+FROM chunks c JOIN articles a ON a.article_id = c.article_id
+WHERE a.category = 'risk'
+ORDER BY distance
+LIMIT 5;
+```
+
+`EXPLAIN` on it must show `key = embedding` on `c`. No `LIMIT`, a function such as `ROUND()` around
+the distance in `ORDER BY`, or a distance other than the index's switch the index off without an
+error ([query traps](FINDINGS.md#5-query-traps)).
+
+**2. Run `ANALYZE TABLE` after a load.** Loaded one transaction at a time, the statistics can still
+describe a nearly empty table, and the join above then reads `articles` first and skips the index
+([findings, section 5](FINDINGS.md#5-query-traps)).
+
+```sql
+ANALYZE TABLE articles, chunks;
+```
+
+**3. Keep `mhnsw_max_cache_size` above the size of the index.** Filtered recall fell once the index
+outgrew the default 16 MiB, and was far higher with 1 GiB
+([findings, section 10](FINDINGS.md#10-twenty-times-more-vectors-the-cache-decides-filtered-recall)).
+The index lives in a hidden tablespace that `information_schema.TABLES` does not count; as
+`root`:
+
+```sql
+SELECT ROUND(SUM(FILE_SIZE) / 1e6, 1) AS index_mb
+FROM information_schema.INNODB_SYS_TABLESPACES
+WHERE NAME LIKE CONCAT(DATABASE(), '/chunks#i#%');   -- 13.6 for our 5,103 passages
+SET GLOBAL mhnsw_max_cache_size = 1024 * 1024 * 1024; -- 1 GiB, a ceiling: filled as searches need it
+```
+
+**4. Do not delete vector rows through `ON DELETE CASCADE`.** A cascade removes the rows but not
+their entries in the vector index (MDEV-41227), and searches then return fewer rows than asked
+for ([findings, section 7](FINDINGS.md#7-deletes-updates-and-other-sessions)). Our schema declares
+the passages' foreign key `ON DELETE RESTRICT`, so an article is deleted with its passages first:
+
+```sql
+START TRANSACTION;
+DELETE FROM chunks WHERE article_id = @article_id;
+DELETE FROM articles WHERE article_id = @article_id;
+COMMIT;
+```
 
 ## Ask one question
 
@@ -188,10 +244,16 @@ other, two passages almost the same distance away swap places 9 and 10).
 
 The code connects as that application user, `quantrag` ([quantrag/app_user.py](quantrag/app_user.py),
 `make user`), which can read and write the `quantrag` and `quantrag_test` databases and create the
-experiments' scratch tables there, but holds no server-wide privilege. Only the schema load and
-four measurements connect as `root`: three read the size of the hidden HNSW tablespace, a
-server-wide view, and two change `mhnsw_max_cache_size` with `SET GLOBAL` (`make scale` does
-both, and restores the default).
+experiments' scratch tables there, but holds no server-wide privilege. Only the schema load, the
+creation of that user and six experiments connect as `root`, each for one server-wide
+statement:
+
+| Experiment | Needs `root` to |
+|---|---|
+| `builds`, `native-cost` | read the size of the hidden HNSW tablespace (`information_schema.INNODB_SYS_TABLESPACES`, a server-wide view) |
+| `scale` | read that size, and `SET GLOBAL mhnsw_max_cache_size` (restored to the default at the end) |
+| `scale-ef`, `restart-effect` | `SET GLOBAL mhnsw_max_cache_size` (restored to the default at the end) |
+| `concurrency` | `FLUSH TABLES chunks_build` (needs the `RELOAD` privilege) |
 
 To regenerate the results below on your machine (about a minute and a half once the data is loaded):
 
@@ -223,7 +285,7 @@ Each experiment also has its own target; the table of them, with the file each w
 ### Tests
 
 ```bash
-make test       # 117 unit tests: chunking, metrics, CLI flags, SQL parameter order; no database
+make test       # unit tests: chunking, metrics, CLI flags, SQL parameter order; no database
 make test-db    # 23 integration tests against the running server
 ```
 
@@ -253,10 +315,10 @@ it reports the three plans that read `articles` first.
 
 ## Learn vector search in MariaDB
 
-[TUTORIAL.md](TUTORIAL.md) teaches MariaDB's vector search in ten steps of plain SQL, each with
+[TUTORIAL.md](TUTORIAL.md) teaches MariaDB's vector search in eleven steps of plain SQL, each with
 the output it gives on our database. It needs only the loaded database (`make setup-sql` is
 enough), no Python and no embedding model: every search starts from a passage vector already
-stored in the table. `make examples` runs all ten steps from [sql/examples.sql](sql/examples.sql)
+stored in the table. `make examples` runs all eleven steps from [sql/examples.sql](sql/examples.sql)
 and saves the output to [results/examples.txt](results/examples.txt).
 
 1. [Look at a stored vector](TUTORIAL.md#1-look-at-a-stored-vector)
