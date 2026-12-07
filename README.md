@@ -378,7 +378,8 @@ Passages longer than 512 tokens are cut off by the model, so only their beginnin
 
 Setup has been run on two machines: on Linux, in our working copy and from a fresh clone under a
 new user account ([fresh-clone check](checks/fresh-clone-2026-12-06.md)), and on an Intel Mac
-without PyTorch ([Mac check](checks/mac-check-2026-12-06.md)). Every measurement in this README
+without PyTorch ([Mac check](checks/mac-check-2026-12-06.md)). On 2026-12-07
+`make setup` and a search also ran there ([Mac search](checks/mac-search-2026-12-07.md)). Every measurement in this README
 comes from the Linux laptop. The full `make setup` with the model has not run on a second machine,
 and Windows is untried. The Linux
 fresh clone got other plans for [tutorial steps 4 and 5](TUTORIAL.md#4-a-join-can-keep-the-index-rounding-the-sort-key-does-not)
