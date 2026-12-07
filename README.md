@@ -189,8 +189,9 @@ other, two passages almost the same distance away swap places 9 and 10).
 The code connects as that application user, `quantrag` ([quantrag/app_user.py](quantrag/app_user.py),
 `make user`), which can read and write the `quantrag` and `quantrag_test` databases and create the
 experiments' scratch tables there, but holds no server-wide privilege. Only the schema load and
-three measurements connect as `root`: two read the size of the hidden HNSW tablespace, a
-server-wide view, and one changes `mhnsw_max_cache_size` with `SET GLOBAL`.
+four measurements connect as `root`: three read the size of the hidden HNSW tablespace, a
+server-wide view, and two change `mhnsw_max_cache_size` with `SET GLOBAL` (`make scale` does
+both, and restores the default).
 
 To regenerate the results below on your machine (about a minute and a half once the data is loaded):
 
@@ -205,14 +206,14 @@ you can compare them without overwriting anything. Index-dependent numbers (reca
 will differ a little from ours, because your index is a different build: expect them inside the
 ranges in [Every index build is a different graph](FINDINGS.md#4-every-index-build-is-a-different-graph).
 
-`make reproduce-all` runs the same, plus the nine longer experiments (`builds`, `m-sweep`,
-`deletes`, `cascade-distance`, `plan-stats`, `chunk-size`, `concurrency`, `mechanisms`,
+`make reproduce-all` runs the same, plus the ten longer experiments (`builds`, `m-sweep`,
+`deletes`, `cascade-distance`, `plan-stats`, `chunk-size`, `scale`, `concurrency`, `mechanisms`,
 `restart-effect`), also
 into `*_repro.csv` files. They
 work on scratch copies of the tables, so your data is not changed, but the database server is
 restarted several times. On our laptop the whole run took 17 minutes, before `cascade-distance`
-and `plan-stats` were added (about 4 minutes each) and `chunk-size` (about 30 minutes, most of it
-embedding the passages four times).
+and `plan-stats` were added (about 4 minutes each), `chunk-size` (about 30 minutes, most of it
+embedding the passages four times) and `scale` (about 50 minutes).
 
 Each experiment also has its own target; the table of them, with the file each writes, is in
 [FINDINGS.md](FINDINGS.md#reproducing-each-result).
@@ -433,7 +434,8 @@ The short version. Every table, chart, caveat and the conditions of each measure
 2. **Put the filter in the vector query.** MariaDB reads the index in distance order and applies
    the `WHERE` as it goes: recall@5 = 1.000 for 13 filters admitting 3% to 93% of the passages.
    Taking the N nearest first and filtering afterwards lost up to 88% of the true top 5. For a
-   selective length filter, a B-tree plan was faster than the vector index.
+   selective length filter, a B-tree plan was faster than the vector index. This holds while the
+   index fits `mhnsw_max_cache_size` (see item 10).
    [More](FINDINGS.md#2-filtered-search-in-one-statement)
 3. **The index was 8 to 10 times faster than an exact scan, at recall@10 0.905** (medians of 0.83
    and 0.64 ms against 7.11 and 6.52 ms in two runs on our laptop). [More](FINDINGS.md#3-the-index-compared-with-an-exact-search)
@@ -455,6 +457,10 @@ The short version. Every table, chart, caveat and the conditions of each measure
 9. **Passage length and overlap made no clear difference.** Passages of 100 or 400 words, or
    200 with 50 words of overlap, found the correct article for one or two fewer questions than
    ours, none significantly. [More](FINDINGS.md#9-passage-length-and-overlap-no-clear-difference)
+10. **With twenty times more vectors, the cache decides filtered recall.** Grown with synthetic
+    copies to 102,060 rows, the filtered search fell to recall@5 0.320 to 0.627 under the default
+    16 MiB `mhnsw_max_cache_size`, and stayed at 0.887 to 0.973 with 1 GiB. Up to 25,515 rows, 1 GiB
+    kept it at 0.987 to 1.000. [More](FINDINGS.md#10-twenty-times-more-vectors-the-cache-decides-filtered-recall)
 
 ## Method
 
@@ -484,10 +490,10 @@ The short version. Every table, chart, caveat and the conditions of each measure
    ([quantrag/restart_effect.py](quantrag/restart_effect.py)) restarts the server between passes;
    `make onnx-check` ([quantrag/onnx_check.py](quantrag/onnx_check.py)) compares the two embedders.
    All read the questions loaded by `make questions`. `make reproduce` reruns the eight short ones
-   (about a minute and a half); `make reproduce-all` adds the nine long ones (`builds`, `m-sweep`,
-   `deletes`, `cascade-distance`, `plan-stats`, `chunk-size`, `concurrency`, `mechanisms`,
-   `restart-effect`; 17 minutes on our laptop before `cascade-distance`, `plan-stats` and
-   `chunk-size` were added, which take about 4, 4 and 30 minutes). Neither
+   (about a minute and a half); `make reproduce-all` adds the ten long ones (`builds`, `m-sweep`,
+   `deletes`, `cascade-distance`, `plan-stats`, `chunk-size`, `scale`, `concurrency`,
+   `mechanisms`, `restart-effect`; 17 minutes on our laptop before `cascade-distance`,
+   `plan-stats`, `chunk-size` and `scale` were added, which take about 4, 4, 30 and 50 minutes). Neither
    runs `onnx-check`, which installs onnxruntime and downloads the model's ONNX export first.
 5. Every query vector is converted to MariaDB's binary format once, before timing. Each timed pass
    follows an untimed warm-up pass; times are medians; every experiment ran at least twice, and a

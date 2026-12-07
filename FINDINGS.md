@@ -14,6 +14,7 @@ Each section names the `make` target that reproduces it and the results file it 
 - [7. Deletes, updates and other sessions](#7-deletes-updates-and-other-sessions)
 - [8. Data quality problems in the source text](#8-data-quality-problems-in-the-source-text)
 - [9. Passage length and overlap: no clear difference](#9-passage-length-and-overlap-no-clear-difference)
+- [10. Twenty times more vectors: the cache decides filtered recall](#10-twenty-times-more-vectors-the-cache-decides-filtered-recall)
 - [Reproducing each result](#reproducing-each-result)
 
 ## Conditions
@@ -184,7 +185,9 @@ default ef 20 has a 95% bootstrap interval of 0.917 to 0.937 over these 20 build
 **The same build also answers differently depending on what is in the server's cache.** In
 practice: after a restart, run one wide warm-up pass of queries before measuring or serving, and
 keep `mhnsw_max_cache_size` (16 MiB by default) above the size of the index
-([Where MariaDB is the worse home](README.md#where-mariadb-is-the-worse-home) measures 13.6 MB for ours).
+([Where MariaDB is the worse home](README.md#where-mariadb-is-the-worse-home) measures 13.6 MB for ours;
+[section 10](#10-twenty-times-more-vectors-the-cache-decides-filtered-recall) shows filtered recall
+falling once a larger index outgrows the cache).
 
 The evidence: MariaDB keeps the HNSW graph in an in-memory cache of at most `mhnsw_max_cache_size`
 bytes. Right after a restart, the first pass over the 60 questions found fewer true neighbours
@@ -458,6 +461,53 @@ alone (identical in both runs):
   (raw data: [results/chunk_size.csv](results/chunk_size.csv), per question:
   [results/chunk_size_questions.csv](results/chunk_size_questions.csv)).
 
+## 10. Twenty times more vectors: the cache decides filtered recall
+
+Our corpus is small: 5,103 passages, an index of 13.6 MB. To see which results hold on a larger
+table, an experiment ([quantrag/scale.py](quantrag/scale.py), `make scale`, 2 runs, about 50
+minutes) grows it with synthetic vectors. Each passage gets 1, 4 or 19 copies: its vector plus
+random noise, normalised again, with a cosine similarity of about 0.89 to the original. A copy
+keeps its passage's article and length, so each filter admits the same share of rows at every
+size. The 60 questions are asked of 5,103, 10,206, 25,515 and 102,060 rows in a scratch table
+with the same index (`M=6`, cosine), at the default `mhnsw_ef_search` of 20. Each size is built
+and measured twice: with `mhnsw_max_cache_size` at its default, 16 MiB (16.8 MB), and at 1 GiB.
+The project's tables are not touched; the default cache is restored at the end.
+
+Recall@5 of the filtered search in one statement (the **index** strategy of
+[section 2](#2-filtered-search-in-one-statement)), against the exact filtered top 5, both runs:
+
+| Rows | Index size | Filter `risk` (8.4% of rows), 16 MiB / 1 GiB | `linked from Market microstructure` (2.7%), 16 MiB / 1 GiB | `words>=150` (50.8%), 16 MiB / 1 GiB |
+|---|---|---|---|---|
+| 5,103 | 13.6 MB | 1.000 / 1.000 | 1.000 / 1.000 | 1.000 / 1.000 |
+| 10,206 | 17.8 to 18.9 MB | 0.847 / 1.000 | 0.840 to 0.857 / 0.997 to 1.000 | 0.980 to 0.987 / 0.997 to 1.000 |
+| 25,515 | 37.7 MB | 0.683 to 0.690 / 1.000 | 0.690 to 0.730 / 0.987 to 0.997 | 0.903 to 0.943 / 1.000 |
+| 102,060 | 113.2 MB | 0.327 to 0.350 / 0.913 to 0.923 | 0.320 to 0.350 / 0.887 to 0.893 | 0.617 to 0.627 / 0.973 |
+
+- **The filtered search stays exact while the graph fits the cache.** Once the index is larger
+  than the default 16 MiB, recall under a selective filter falls with every size step, and up to
+  22% of the results came back with fewer than 5 rows. With a 1 GiB cache the same tables gave
+  0.987 to 1.000 up to 25,515 rows, and no short results at any size. This is the measurement
+  behind the advice in [section 4](#4-every-index-build-is-a-different-graph) to keep
+  `mhnsw_max_cache_size` above the size of the index. Why the cache changes results, and not only
+  speed, is our reading of the server code in section 4, not something we measured.
+- **At 102,060 rows a large cache is not enough on its own.** Filtered recall was 0.887 to 0.973,
+  not 1.000. Without a filter, recall@10 through the index fell from 0.868 to 0.935 at 25,515 rows
+  to 0.163 to 0.288 at 102,060, with either cache. We have not found out why. One possible cause,
+  untested: with 19 copies of each passage at almost the same distance, a search that keeps only
+  20 candidates (`mhnsw_ef_search`) misses most of a question's 10 nearest; a filtered search reads
+  further, until enough rows pass. We did not try a larger `mhnsw_ef_search` at this size.
+- **Filtering afterwards gets worse with size.** Taking the 100 nearest first and filtering after
+  them found 0.483 to 0.553 of the true top 5 under the `risk` and `linked` filters at 5,103 rows,
+  and 0.057 to 0.220 at 102,060.
+- **The index still pays at this size.** At 102,060 rows the exact scan took 402 ms to 6.1 s per
+  question (median of a pass); the filtered search through the index took 10.8 to 30.7 ms with
+  the 1 GiB cache. Building the index while inserting took 22.3 to 27.9 s with the 1 GiB cache and
+  34.4 to 54.0 s with the default.
+- **Limits.** The copies are synthetic: they share their passage's article and length, and each
+  passage has 19 near neighbours at almost the same distance, where a real passage has a few. The test shows how the index and the
+  cache behave as the table grows, not how a larger real corpus would rank. Raw data:
+  [results/scale.csv](results/scale.csv).
+
 ## Reproducing each result
 
 Each experiment has its own target (setup and the database are in the README's [Setup](README.md#setup)):
@@ -486,6 +536,7 @@ Each experiment has its own target (setup and the database are in the README's [
 | `make cascade-distance` | `results/cascade_distance.csv` | cascade delete vs direct delete with a cosine and a euclidean index, at `M=6` and `M=16` and on a 46-passage table, 3 builds each, 2 runs |
 | `make cascade-repro` | `results/cascade_repro.txt` | the cascade on a euclidean and a cosine index of 1,000 random vectors in plain SQL, with a direct delete as control, 2 runs |
 | `make chunk-size` | `results/chunk_size.csv`, `results/chunk_size_questions.csv` | passages of at most 100, 200 and 400 words and 200 with 50 words of overlap, in a scratch table: hit rates and verdicts through the index and by exact scan, recall@10, fixed/broke vs 200 words, 2 runs |
+| `make scale` | `results/scale.csv` | 5,103 to 102,060 rows (passages plus synthetic copies) in a scratch table, under the default 16 MiB and a 1 GiB `mhnsw_max_cache_size`: recall and median time without a filter and per filter and strategy, index size, insert time, 2 runs |
 | `make plan-stats` | `results/plan_stats.csv` | the plans of tutorial steps 4 and 5 straight after a load, and after waiting, reading the statistics or `ANALYZE TABLE`, 3 builds each, 2 runs |
 | `make concurrency` | `results/concurrency.csv` | passages inserted while another session reads: found through the index, per isolation level, 6 builds each |
 | `make onnx-check` | `results/onnx_check.csv` | the ONNX export against sentence-transformers: question vectors, their top 10, every stored passage vector, 2 runs |
