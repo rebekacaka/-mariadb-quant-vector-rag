@@ -245,7 +245,7 @@ other, two passages almost the same distance away swap places 9 and 10).
 The code connects as that application user, `quantrag` ([quantrag/app_user.py](quantrag/app_user.py),
 `make user`), which can read and write the `quantrag` and `quantrag_test` databases and create the
 experiments' scratch tables there, but holds no server-wide privilege. Only the schema load, the
-creation of that user and six experiments connect as `root`, each for one server-wide
+creation of that user and seven experiments connect as `root`, each for one server-wide
 statement:
 
 | Experiment | Needs `root` to |
@@ -253,7 +253,7 @@ statement:
 | `builds`, `native-cost` | read the size of the hidden HNSW tablespace (`information_schema.INNODB_SYS_TABLESPACES`, a server-wide view) |
 | `scale` | read that size, and `SET GLOBAL mhnsw_max_cache_size` (restored to the default at the end) |
 | `scale-ef`, `restart-effect` | `SET GLOBAL mhnsw_max_cache_size` (restored to the default at the end) |
-| `concurrency` | `FLUSH TABLES chunks_build` (needs the `RELOAD` privilege) |
+| `concurrency`, `concurrency-size` | `FLUSH TABLES chunks_build` (needs the `RELOAD` privilege) |
 
 To regenerate the results below on your machine (about a minute and a half once the data is loaded):
 
@@ -268,9 +268,9 @@ you can compare them without overwriting anything. Index-dependent numbers (reca
 will differ a little from ours, because your index is a different build: expect them inside the
 ranges in [Every index build is a different graph](FINDINGS.md#4-every-index-build-is-a-different-graph).
 
-`make reproduce-all` runs the same, plus the eleven longer experiments (`builds`, `m-sweep`,
+`make reproduce-all` runs the same, plus the twelve longer experiments (`builds`, `m-sweep`,
 `deletes`, `cascade-distance`, `plan-stats`, `chunk-size`, `scale`, `scale-ef`,
-`concurrency`, `mechanisms`, `restart-effect`), also
+`concurrency`, `concurrency-size`, `mechanisms`, `restart-effect`), also
 into `*_repro.csv` files. They
 work on scratch copies of the tables, so your data is not changed, but the database server is
 restarted several times. On our laptop the whole run took 17 minutes, before `cascade-distance`
@@ -512,7 +512,9 @@ The short version. Every table, chart, caveat and the conditions of each measure
 7. **A foreign-key cascade damages the vector index; a direct delete does not.** This held for a
    cosine and a euclidean index, at `M=6` and `M=16`, on a 46-row table, and in a one-file SQL
    reproduction with random vectors ([sql/cascade_repro.sql](sql/cascade_repro.sql)). Ordinary deletes and
-   updates change the index in the same transaction.
+   updates change the index in the same transaction. A REPEATABLE READ session that searches
+   again after another session's commit can leave the new row out of every later index search until
+   `FLUSH TABLES` (0 of 100 trials found it).
    [More](FINDINGS.md#7-deletes-updates-and-other-sessions)
 8. **The source text has formula residue**, and 194 of 5,103 passages exceed the model's 512
    tokens. [More](FINDINGS.md#8-data-quality-problems-in-the-source-text)
@@ -554,9 +556,9 @@ The short version. Every table, chart, caveat and the conditions of each measure
    ([quantrag/restart_effect.py](quantrag/restart_effect.py)) restarts the server between passes;
    `make onnx-check` ([quantrag/onnx_check.py](quantrag/onnx_check.py)) compares the two embedders.
    All read the questions loaded by `make questions`. `make reproduce` reruns the eight short ones
-   (about a minute and a half); `make reproduce-all` adds the eleven long ones (`builds`, `m-sweep`,
+   (about a minute and a half); `make reproduce-all` adds the twelve long ones (`builds`, `m-sweep`,
    `deletes`, `cascade-distance`, `plan-stats`, `chunk-size`, `scale`, `scale-ef`,
-   `concurrency`, `mechanisms`, `restart-effect`; 17 minutes on our laptop before `cascade-distance`,
+   `concurrency`, `concurrency-size`, `mechanisms`, `restart-effect`; 17 minutes on our laptop before `cascade-distance`,
    `plan-stats`, `chunk-size` and `scale` were added, which take about 4, 4, 30 and 50 minutes). Neither
    runs `onnx-check`, which installs onnxruntime and downloads the model's ONNX export first.
 5. Every query vector is converted to MariaDB's binary format once, before timing. Each timed pass

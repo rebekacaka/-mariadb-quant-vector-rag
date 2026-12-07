@@ -415,9 +415,8 @@ def test_a_repeatable_read_snapshot_hides_a_passage_committed_later(
     assert found_titles(reader, vector) == before     # same transaction: same answer
     reader.commit()
     # a new snapshot sees the row. Checked by a count, not the index: on this 31-row table, a
-    # passage committed while a REPEATABLE READ reader had the graph open can stay missing from
-    # index searches until FLUSH TABLES; on the full corpus every one was found
-    # (make concurrency, results/concurrency.csv)
+    # passage committed while a REPEATABLE READ reader searched again can stay missing from
+    # index searches until FLUSH TABLES (make concurrency-size, results/concurrency_size.csv)
     with reader.cursor() as cur:
         cur.execute(COUNT_CHUNKS_OF_SQL, (NEW_ARTICLE_ID,))
         assert cur.fetchone() == (1,)

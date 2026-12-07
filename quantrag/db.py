@@ -18,12 +18,12 @@ The application user has rights on the ``quantrag`` and ``quantrag_test`` databa
 (``quantrag.app_user`` creates it during ``make setup``): it can read and write the tables and
 create the scratch tables of the experiments, but cannot change server settings or read other
 databases. ``connect(admin=True)`` connects as ``root`` instead (``MARIADB_ROOT_PASSWORD``); only
-the setup (``quantrag.app_user``) and six experiments need it, each for a server-wide statement
+the setup (``quantrag.app_user``) and seven experiments need it, each for a server-wide statement
 and each saying why: the size of the hidden HNSW tablespace (``quantrag.builds``,
 ``quantrag.native_cost``, ``quantrag.scale``, which read ``INNODB_SYS_TABLESPACES``, a server-wide
 view), ``SET GLOBAL mhnsw_max_cache_size`` (``quantrag.restart_effect``, ``quantrag.scale``,
 ``quantrag.scale_ef``) and ``FLUSH TABLES``, which needs the ``RELOAD`` privilege
-(``quantrag.concurrency``). We chose
+(``quantrag.concurrency``, ``quantrag.concurrency_size``). We chose
 a separate user over connecting as root everywhere because a bug in the search or ingest code then
 cannot reach beyond the project's own tables, at the cost of one more password in ``.env``.
 

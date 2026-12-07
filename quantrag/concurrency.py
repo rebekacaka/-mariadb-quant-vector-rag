@@ -6,7 +6,9 @@ when a session reads through the vector index inside a REPEATABLE READ transacti
 default level) and another session inserts and commits passages meanwhile, those passages are then
 missing from index searches, in every session, even new ones, until the table is flushed. The rows
 are there: the exact scan finds them. Under READ COMMITTED they are found at once. That table has
-31 rows; this measures whether an insert is lost that way on the full corpus.
+31 rows; this measures whether an insert is lost that way on the full corpus. Its reader searches
+only before the insert, and the loss does not appear: ``quantrag.concurrency_size`` later showed
+that it takes a second search by the reader after the writer's commit.
 
 Each condition is a fresh build in the scratch tables of ``quantrag.deletes`` (``articles_build``,
 ``chunks_build``), loaded without the passages of the 20 articles whose id is a multiple of 10. A

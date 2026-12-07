@@ -407,15 +407,36 @@ Raw data: [results/deletes.csv](results/deletes.csv).
 search through the index never returns another session's uncommitted passages, still returns
 passages another session has deleted but not committed, and under REPEATABLE READ (InnoDB's
 default) gives the same answer within a transaction even after another session commits new
-passages. On the small test table we also saw such a passage stay missing from index searches,
-in every session, until `FLUSH TABLES`. A second experiment
-([quantrag/concurrency.py](quantrag/concurrency.py), `make concurrency`, 3 builds per condition,
-2 runs) looked for that on the full corpus: a writer inserts the 434 passages while a reader holds
-a REPEATABLE READ or READ COMMITTED transaction open, then each passage is searched with its own
-vector. With a reader at either level, 430 to 434 of the 434 came back in their own top 10 through
-the index, as with no reader at all (431 to 434); with the index off, all 434. So we could not
-reproduce it at this size, and do not know its cause. Raw data:
-[results/concurrency.csv](results/concurrency.csv).
+passages.
+
+**A reader that searches again after another session commits can hide the new passage from
+everyone.** We first saw this on the small test table, and an experiment on the full corpus
+([quantrag/concurrency.py](quantrag/concurrency.py), `make concurrency`, 2 runs,
+[results/concurrency.csv](results/concurrency.csv)) did not show it: with a reader holding a
+transaction open while 434 passages were inserted, 430 to 434 of them came back in their own top
+10 through the index, as with no reader (431 to 434). Its reader searched only *before* the
+insert. The step that matters is a second search, after the writer's commit, while the reader's
+transaction is still open.
+
+A second experiment ([quantrag/concurrency_size.py](quantrag/concurrency_size.py),
+`make concurrency-size`, 2 runs, [results/concurrency_size.csv](results/concurrency_size.csv))
+inserts a copy of one passage into a fresh table of 30, 100, 300, 1,000 or 5,103 passages, 10
+trials per size and run, then searches for it from a new session:
+
+| The other session | New row found through the index, of 100 trials | by exact scan |
+|---|---|---|
+| none | 100 | 100 |
+| REPEATABLE READ, searched before the insert only | 100 | 100 |
+| **REPEATABLE READ, searched before the insert and again after its commit** | **0** | 100 |
+| READ COMMITTED, searched before and again | 99 | 100 |
+| REPEATABLE READ, searched before and again, then `FLUSH TABLES` | 100 | 100 |
+
+The row is committed and an exact scan finds it, but no later session finds it through the index,
+at any size we tried, until the table is flushed. Our reading, not checked in the server source:
+the graph is cached once for all sessions, and the reader's second search loads the changed part
+of it as its old snapshot sees it, so the cache keeps a graph without the new row. REPEATABLE READ
+is InnoDB's default. An application that searches repeatedly inside one transaction while others
+write should use READ COMMITTED for its searches, or end the transaction between searches.
 
 ## 8. Data quality problems in the source text
 
@@ -552,6 +573,7 @@ Each experiment has its own target (setup and the database are in the README's [
 | `make scale-ef` | `results/scale_ef.csv` | unfiltered recall@10 at 5,103, 25,515 and 102,060 rows with a 1 GiB cache, `mhnsw_ef_search` 20 to 640, by id and by distance, 2 runs |
 | `make plan-stats` | `results/plan_stats.csv` | the plans of tutorial steps 4 and 5 straight after a load, and after waiting, reading the statistics or `ANALYZE TABLE`, 3 builds each, 2 runs |
 | `make concurrency` | `results/concurrency.csv` | passages inserted while another session reads: found through the index, per isolation level, 6 builds each |
+| `make concurrency-size` | `results/concurrency_size.csv` | one passage inserted on 30 to 5,103 rows while a reader searches before, or before and after, the commit; REPEATABLE READ, READ COMMITTED and `FLUSH TABLES`, 10 trials, 2 runs |
 | `make onnx-check` | `results/onnx_check.csv` | the ONNX export against sentence-transformers: question vectors, their top 10, every stored passage vector, 2 runs |
 | `make mechanisms` | `results/mechanisms.csv` | why the join is exact (`ANALYZE` across `mhnsw_ef_search`) and why `VEC_FromText` in `ORDER BY` is slow (cost per row scanned), 2 runs |
 
