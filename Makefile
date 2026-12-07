@@ -83,8 +83,13 @@ links: user $(VENV)
 questions: user $(VENV)
 	$(PY) -m quantrag.load_questions
 
+# on an Intel Mac (no PyTorch build) the same search runs through `search-light`
+ifeq ($(PLATFORM),Darwin-x86_64)
+search: search-light
+else
 search: $(VENV)
 	$(PY) -m quantrag.search "$(Q)" $(ARGS)
+endif
 
 # the same search without PyTorch, after `make setup-sql`: the model's ONNX export (quantrag/onnx_embedding.py)
 search-light: $(SQL_VENV)
