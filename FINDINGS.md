@@ -226,7 +226,7 @@ default ef 20 has a 95% bootstrap interval of 0.917 to 0.937 over these 20 build
 **The same build also answers differently depending on what is in the server's cache.** In
 practice: after a restart, run one wide warm-up pass of queries before measuring or serving, and
 keep `mhnsw_max_cache_size` (16 MiB by default) above the size of the index
-([Where MariaDB is the worse home](README.md#where-mariadb-is-the-worse-home) measures 13.6 MB for ours;
+([DESIGN.md](DESIGN.md#what-the-vector-index-costs) measures 13.6 MB for ours;
 [section 10](#10-twenty-times-more-vectors-the-cache-decides-filtered-recall) shows filtered recall
 falling once a larger index outgrows the cache).
 
@@ -603,7 +603,7 @@ Each experiment has its own target (setup and the database are in the README's [
 | `make m-sweep` | `results/m_sweep.csv` | recall, time, insert cost and size for HNSW `M` 6, 16, 32, 10 scratch builds each |
 | `make diversity` | `results/diversity.csv` | plain top 5 vs one passage per article: hit@5, verdicts, fixed/broke, 2 runs |
 | `make intervals` | `results/intervals.csv` | 95% bootstrap intervals over the 60 questions (runs 3 and 4) and over the 20 builds; reads the committed files, no database |
-| `make charts` | `img/*.png` | redraws the four charts (two here, two in the README's Design decisions) from the committed `results/*.csv` |
+| `make charts` | `img/*.png` | redraws the four charts (two here, two in DESIGN.md) from the committed `results/*.csv` |
 | `make traps` | `results/traps.csv` | which ways of writing the search lose the index, and the cost of a vector passed as text, 2 runs |
 | `make restart-effect` | `results/restart_effect.csv` | recall in consecutive passes after a server restart, plain, after a wide warm-up and with the smallest cache, 2 runs (restarts the container) |
 | `make native-cost` | `results/native_cost.csv` | insert time with and without the vector index, index size, embedding vs search time, 5 runs |

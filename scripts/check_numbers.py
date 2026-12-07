@@ -23,7 +23,7 @@ import re
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import List, Set, Tuple
 
-DOCUMENTS = ["README.md", "FINDINGS.md", "TUTORIAL.md"]
+DOCUMENTS = ["README.md", "FINDINGS.md", "TUTORIAL.md", "DESIGN.md", "SETUP.md"]
 NUMBER = re.compile(r"(?<![\w.])(\d+\.\d+)(%?)(?![\w.])")
 # known constants that are not measurements: MariaDB / tool versions, model dimension, fixed params
 CONSTANTS = {"11.8", "11.8.9", "3.12", "1.0", "0.0", "1e0", "2.0", "1.1", "0.1"}
