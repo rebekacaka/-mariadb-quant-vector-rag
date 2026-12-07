@@ -1,4 +1,4 @@
-.PHONY: setup setup-sql db user schema ingest links questions search eval atlas sweep filters builds m-sweep diversity join-path traps restart-effect native-cost deletes cascade-distance plan-stats chunk-size scale scale-ef cascade-repro concurrency concurrency-size mechanisms search-light onnx-check examples charts check-numbers intervals reproduce reproduce-all test test-db clean
+.PHONY: setup setup-sql db user schema ingest links questions search eval atlas sweep filters builds m-sweep diversity join-path traps restart-effect native-cost deletes cascade-distance plan-stats chunk-size scale scale-ef scale-real cascade-repro concurrency concurrency-size mechanisms search-light onnx-check examples charts check-numbers intervals reproduce reproduce-all test test-db clean
 
 # The Python that creates the virtual environments: `make setup PYTHON=python3.12` when `python3`
 # is an older version (a Mac's default often is).
@@ -149,6 +149,12 @@ scale-ef: db $(VENV)
 # per size and isolation level, 2 runs: results/concurrency_size[_$(NAME)].csv
 concurrency-size: db $(VENV)
 	$(PY) -m quantrag.concurrency_size $(NAME)
+
+# The scale test with real extra Wikipedia passages instead of synthetic copies (downloads them
+# first if missing, then embeds them once): results/scale_real[_$(NAME)].csv. Sets the cache as root.
+scale-real: db $(VENV)
+	test -f data_quant/scale_pages.jsonl || $(PY) -m scripts.fetch_scale_corpus
+	$(PY) -m quantrag.scale_real $(NAME)
 
 # Same index, two statement shapes: recall and time of chunks-only vs join across
 # mhnsw_ef_search, 2 runs: results/join_path[_$(NAME)].csv

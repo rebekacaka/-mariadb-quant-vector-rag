@@ -282,7 +282,7 @@ One line each; the summary, every table, caveat and condition are in
 7. [Cascade deletes damage the vector index, and a repeatable-read reader can hide a new row from it](FINDINGS.md#7-deletes-updates-and-other-sessions).
 8. [The source text has formula residue](FINDINGS.md#8-data-quality-problems-in-the-source-text).
 9. [Passage length and overlap made no clear difference](FINDINGS.md#9-passage-length-and-overlap-no-clear-difference).
-10. [On twenty times more vectors, cache size and search width decide recall](FINDINGS.md#10-twenty-times-more-vectors-the-cache-decides-filtered-recall).
+10. [On larger tables, cache size and search width decide recall](FINDINGS.md#10-twenty-times-more-vectors-the-cache-decides-filtered-recall): synthetic up to 102,060 rows, real text up to 20,906.
 
 ## Method
 

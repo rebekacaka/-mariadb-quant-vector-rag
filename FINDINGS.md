@@ -56,7 +56,9 @@ Each section names the `make` target that reproduces it and the results file it 
     16 MiB `mhnsw_max_cache_size`, and stayed at 0.887 to 0.973 with 1 GiB. Up to 25,515 rows, 1 GiB
     kept it at 0.987 to 1.000. Without a filter, the default
     `mhnsw_ef_search` of 20 found only 0.203 to 0.223 of the true top 10 at 102,060 rows, and 640
-    found 0.797 to 0.813. [More](#10-twenty-times-more-vectors-the-cache-decides-filtered-recall)
+    found 0.797 to 0.813. A second run with 15,803 real extra passages (20,906 rows) confirmed the
+    cache result: 1.000 with 1 GiB, 0.810 to 0.950 with 16 MiB.
+    [More](#10-twenty-times-more-vectors-the-cache-decides-filtered-recall)
 
 ## Conditions
 
@@ -583,6 +585,30 @@ Recall@5 of the filtered search in one statement (the **index** strategy of
   cache behave as the table grows, not how a larger real corpus would rank. Raw data:
   [results/scale.csv](results/scale.csv).
 
+### The same test with real text
+
+The copies above are synthetic, so we ran the test again with real passages
+([quantrag/scale_real.py](quantrag/scale_real.py), `make scale-real`, 2 runs,
+[results/scale_real.csv](results/scale_real.csv)): 900 more Wikipedia articles that our 204 link
+to ([titles and revisions](data_quant/scale_titles.tsv)), chunked and embedded the same way, give
+15,803 more passages. The extra rows borrow the corpus passages' `article_id` and `word_count`, as
+the copies do, so only the vectors differ. Recall@5 of the filtered search in one statement, with
+the 16 MiB cache / the 1 GiB cache:
+
+| Rows (real passages) | Index size | `risk` | `linked from Market microstructure` | `words>=150` |
+|---|---|---|---|---|
+| 5,103 | 13.6 MB | 1.000 / 1.000 | 1.000 / 1.000 | 1.000 / 1.000 |
+| 10,206 | 17.8 to 18.9 MB | 0.893 to 0.907 / 1.000 | 0.887 to 0.897 / 1.000 | 0.970 to 0.980 / 1.000 |
+| 20,906 | 29.4 MB | 0.833 to 0.837 / 1.000 | 0.810 / 1.000 | 0.947 to 0.950 / 1.000 |
+
+- **The cache result holds on real text.** Filtered recall fell once the index outgrew the default
+  cache, and was 1.000 at every size with 1 GiB.
+- **Real text was somewhat easier than the copies.** With 1 GiB, the plain search at
+  `mhnsw_ef_search` 20 found 0.945 to 0.957 of the true top 10 at 20,906 rows. With the default
+  cache it found 0.860 to 0.888, and 160 raised that to 0.972 to 0.975.
+- **We could not test 102,060 rows with real text,** so the collapse seen there is a result about
+  the synthetic table only.
+
 ## Reproducing each result
 
 Each experiment has its own target (setup and the database are in the README's [Setup](README.md#setup)):
@@ -613,6 +639,7 @@ Each experiment has its own target (setup and the database are in the README's [
 | `make chunk-size` | `results/chunk_size.csv`, `results/chunk_size_questions.csv` | passages of at most 100, 200 and 400 words and 200 with 50 words of overlap, in a scratch table: hit rates and verdicts through the index and by exact scan, recall@10, fixed/broke vs 200 words, 2 runs |
 | `make scale` | `results/scale.csv` | 5,103 to 102,060 rows (passages plus synthetic copies) in a scratch table, under the default 16 MiB and a 1 GiB `mhnsw_max_cache_size`: recall and median time without a filter and per filter and strategy, index size, insert time, 2 runs |
 | `make scale-ef` | `results/scale_ef.csv` | unfiltered recall@10 at 5,103, 25,515 and 102,060 rows with a 1 GiB cache, `mhnsw_ef_search` 20 to 640, by id and by distance, 2 runs |
+| `make scale-real` | `results/scale_real.csv` | the scale test with 15,803 real extra passages (downloads 900 articles first): the same filters, strategies and caches, and a wider `mhnsw_ef_search` at the largest size, 2 runs |
 | `make plan-stats` | `results/plan_stats.csv` | the plans of tutorial steps 4 and 5 straight after a load, and after waiting, reading the statistics or `ANALYZE TABLE`, 3 builds each, 2 runs |
 | `make concurrency` | `results/concurrency.csv` | passages inserted while another session reads: found through the index, per isolation level, 6 builds each |
 | `make concurrency-size` | `results/concurrency_size.csv` | one passage inserted on 30 to 5,103 rows while a reader searches before, or before and after, the commit; REPEATABLE READ, READ COMMITTED and `FLUSH TABLES`, 10 trials, 2 runs |

@@ -86,14 +86,14 @@ other, two passages almost the same distance away swap places 9 and 10).
 The code connects as that application user, `quantrag` ([quantrag/app_user.py](quantrag/app_user.py),
 `make user`), which can read and write the `quantrag` and `quantrag_test` databases and create the
 experiments' scratch tables there, but holds no server-wide privilege. Only the schema load, the
-creation of that user and seven experiments connect as `root`, each for one server-wide
+creation of that user and eight experiments connect as `root`, each for one server-wide
 statement:
 
 | Experiment | Needs `root` to |
 |---|---|
 | `builds`, `native-cost` | read the size of the hidden HNSW tablespace (`information_schema.INNODB_SYS_TABLESPACES`, a server-wide view) |
 | `scale` | read that size, and `SET GLOBAL mhnsw_max_cache_size` (restored to the default at the end) |
-| `scale-ef`, `restart-effect` | `SET GLOBAL mhnsw_max_cache_size` (restored to the default at the end) |
+| `scale-ef`, `scale-real`, `restart-effect` | `SET GLOBAL mhnsw_max_cache_size` (restored to the default at the end) |
 | `concurrency`, `concurrency-size` | `FLUSH TABLES chunks_build` (needs the `RELOAD` privilege) |
 
 ## Reproducing the results
@@ -153,6 +153,9 @@ All read the questions loaded by `make questions`. `make reproduce` reruns the e
 `concurrency`, `concurrency-size`, `mechanisms`, `restart-effect`; 17 minutes on our laptop before `cascade-distance`,
 `plan-stats`, `chunk-size` and `scale` were added, which take about 4, 4, 30 and 50 minutes). Neither
 runs `onnx-check`, which installs onnxruntime and downloads the model's ONNX export first.
+
+`make scale-real` is not part of `reproduce-all`: it first downloads 900 Wikipedia articles, which
+took about two hours with the server's rate limits, then embeds and measures for about 25 minutes.
 
 ## Tests
 
