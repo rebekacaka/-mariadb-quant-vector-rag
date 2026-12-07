@@ -1,4 +1,4 @@
-.PHONY: setup setup-sql db user schema ingest links questions search eval atlas sweep filters builds m-sweep diversity join-path traps restart-effect native-cost deletes cascade-distance plan-stats chunk-size scale cascade-repro concurrency mechanisms search-light onnx-check examples charts check-numbers intervals reproduce reproduce-all test test-db clean
+.PHONY: setup setup-sql db user schema ingest links questions search eval atlas sweep filters builds m-sweep diversity join-path traps restart-effect native-cost deletes cascade-distance plan-stats chunk-size scale scale-ef cascade-repro concurrency mechanisms search-light onnx-check examples charts check-numbers intervals reproduce reproduce-all test test-db clean
 
 # The Python that creates the virtual environments: `make setup PYTHON=python3.12` when `python3`
 # is an older version (a Mac's default often is).
@@ -139,6 +139,12 @@ chunk-size: db $(VENV)
 scale: db $(VENV)
 	$(PY) -m quantrag.scale $(NAME)
 
+# The unfiltered search at 5,103 to 102,060 rows with a 1 GiB cache, mhnsw_ef_search 20 to 640:
+# recall@10 by id and by distance (near-ties count), median time, 2 runs: results/scale_ef[_$(NAME)].csv.
+# Sets the cache as root and restores the default.
+scale-ef: db $(VENV)
+	$(PY) -m quantrag.scale_ef $(NAME)
+
 # Same index, two statement shapes: recall and time of chunks-only vs join across
 # mhnsw_ef_search, 2 runs: results/join_path[_$(NAME)].csv
 join-path: db $(VENV)
@@ -204,7 +210,7 @@ reproduce: questions
 	$(PY) -m quantrag.traps $(REPRO)
 	$(PY) -m quantrag.native_cost $(REPRO)
 
-# Everything `reproduce` runs, plus the ten long experiments (scratch builds and server restarts),
+# Everything `reproduce` runs, plus the eleven long experiments (scratch builds and server restarts),
 # also into *_$(REPRO) files: your quantrag tables are not changed, but the server is restarted.
 reproduce-all: reproduce
 	$(PY) -m quantrag.builds $(REPRO)
@@ -214,6 +220,7 @@ reproduce-all: reproduce
 	$(PY) -m quantrag.plan_stats $(REPRO)
 	$(PY) -m quantrag.chunk_size $(REPRO)
 	$(PY) -m quantrag.scale $(REPRO)
+	$(PY) -m quantrag.scale_ef $(REPRO)
 	$(PY) -m quantrag.concurrency $(REPRO)
 	$(PY) -m quantrag.mechanisms $(REPRO)
 	$(PY) -m quantrag.restart_effect $(REPRO)
