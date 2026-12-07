@@ -117,9 +117,7 @@ ranges in [Every index build is a different graph](FINDINGS.md#4-every-index-bui
 `concurrency`, `concurrency-size`, `mechanisms`, `restart-effect`), also
 into `*_repro.csv` files. They
 work on scratch copies of the tables, so your data is not changed, but the database server is
-restarted several times. On our laptop the whole run took 17 minutes, before `cascade-distance`
-and `plan-stats` were added (about 4 minutes each), `chunk-size` (about 30 minutes, most of it
-embedding the passages four times) and `scale` (about 50 minutes).
+restarted several times. On our laptop one whole run took 153 minutes (about two and a half hours).
 
 Each experiment also has its own target; the table of them, with the file each writes, is in
 [FINDINGS.md](FINDINGS.md#reproducing-each-result).
@@ -151,8 +149,7 @@ and re-embeds the corpus into a scratch table;
 All read the questions loaded by `make questions`. `make reproduce` reruns the eight short ones
 (about a minute and a half); `make reproduce-all` adds the thirteen long ones (`headline-builds`, `builds`, `m-sweep`,
 `deletes`, `cascade-distance`, `plan-stats`, `chunk-size`, `scale`, `scale-ef`,
-`concurrency`, `concurrency-size`, `mechanisms`, `restart-effect`; 17 minutes on our laptop before `cascade-distance`,
-`plan-stats`, `chunk-size` and `scale` were added, which take about 4, 4, 30 and 50 minutes). Neither
+`concurrency`, `concurrency-size`, `mechanisms`, `restart-effect`; about two and a half hours on our laptop). Neither
 runs `onnx-check`, which installs onnxruntime and downloads the model's ONNX export first.
 
 `make scale-real` is not part of `reproduce-all`: it embeds 15,803 passages and measures for about

@@ -8,7 +8,7 @@ MariaDB's native `VECTOR` type and `VECTOR INDEX`. Finance language is full of n
 double meanings (VaR vs expected shortfall, implied vs realised volatility, "swap", "margin"), so
 the project sets out to measure where this kind of search gets confused, and which fixes help.
 
-Developed against **MariaDB 11.8.9** (Docker image `mariadb:11.8`), Python 3.12, embedding model
+Developed against **MariaDB 11.8.9** (Docker image `mariadb:11.8.9`), Python 3.12, embedding model
 `BAAI/bge-small-en-v1.5` (384 dimensions). MariaDB documents the feature in
 [Vectors](https://mariadb.com/docs/server/reference/sql-structure/vectors): the column type and the index in
 [CREATE TABLE with Vectors](https://mariadb.com/docs/server/reference/sql-structure/vectors/create-table-with-vectors), the distance and conversion functions

@@ -1,6 +1,6 @@
 services:
   db:
-    image: mariadb:11.8
+    image: mariadb:11.8.9
     container_name: quantrag-db
     environment:
       MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:?set it in .env}

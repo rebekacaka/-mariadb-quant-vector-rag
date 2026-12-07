@@ -22,7 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       db:
-        image: mariadb:11.8
+        image: mariadb:11.8.9
         env:
           # ci-only is a throwaway password for this job's ephemeral container, not a credential
           MARIADB_ROOT_PASSWORD: ci-only
