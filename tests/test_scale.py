@@ -3,6 +3,7 @@
 import numpy as np
 import pytest
 
+from quantrag import queries, scale
 from quantrag.scale import (CACHES, COPIES, FILTERED_EXACT_SQL, FILTERED_INDEX_SQL, FILTERED_OVERSAMPLE_SQL,
                             FILTERS, NOISE, PLAIN_EXACT_SQL, PLAIN_INDEX_SQL, filter_values, grow,
                             mean_recall, short_share)
@@ -73,3 +74,15 @@ def test_only_the_exact_statements_ignore_the_index() -> None:
 def test_the_default_cache_and_our_size_come_first() -> None:
     assert list(CACHES.values())[0] is None
     assert COPIES[0] == 1
+
+
+def test_the_scratch_statements_filter_exactly_as_the_project_statements() -> None:
+    # quantrag.scale writes the filtered statements out again for its scratch table (identifiers
+    # cannot be bound); this keeps the predicates from drifting away from quantrag.queries
+    def predicates(sql: str) -> str:
+        where = sql[sql.index("WHERE (%s IS NULL"):sql.index("ORDER BY", sql.index("WHERE (%s IS NULL"))]
+        return " ".join(where.split())
+
+    assert predicates(scale.FILTERED_INDEX_SQL) == predicates(queries.FILTERED_INDEX_SQL)
+    assert predicates(scale.FILTERED_EXACT_SQL) == predicates(queries.FILTERED_EXACT_SQL)
+    assert predicates(scale.FILTERED_OVERSAMPLE_SQL) == predicates(queries.FILTERED_OVERSAMPLE_SQL)

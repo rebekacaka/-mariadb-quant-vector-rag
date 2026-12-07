@@ -35,7 +35,7 @@ Three ways in, the lightest first. Requirements are in [Setup](#setup).
 - [How it works](#how-it-works)
 - [Data model](#data-model)
 - [Design decisions](#design-decisions)
-- [What we found](#what-we-found): a summary; the full measurements are in [FINDINGS.md](FINDINGS.md)
+- [What we found](#what-we-found): one line each; the measurements are in [FINDINGS.md](FINDINGS.md)
 - [Method](#method)
 - [Why MariaDB](#why-mariadb)
 - [Where MariaDB is the worse home](#where-mariadb-is-the-worse-home)
@@ -68,14 +68,17 @@ Three ways in, the lightest first. Requirements are in [Setup](#setup).
 ## Four rules to take away
 
 What our measurements say for anyone putting vector search into MariaDB 11.8, each with the
-statement to use. `@q` is the question's vector, as in the [tutorial](TUTORIAL.md).
+statement to use. `@q` is a question's vector; to try the statements, take a stored passage's, as
+the [tutorial](TUTORIAL.md) does.
 
 **1. Put the filter in the vector query, and check the plan reads the index.** MariaDB applies
-the `WHERE` while it reads the index in distance order, so the top 5 stays exact
+the `WHERE` while it reads the index in distance order. On our 5,103 passages the top 5 matched an
+exact scan; on larger tables it depends on the cache and the table's size (rule 3)
 ([findings, section 2](FINDINGS.md#2-filtered-search-in-one-statement)). Taking the N nearest
 first and filtering afterwards can lose most of them.
 
 ```sql
+SET @q = (SELECT embedding FROM chunks ORDER BY chunk_id LIMIT 1);  -- or your question's vector
 SELECT a.title, VEC_DISTANCE_COSINE(c.embedding, @q) AS distance
 FROM chunks c JOIN articles a ON a.article_id = c.article_id
 WHERE a.category = 'risk'
@@ -114,6 +117,7 @@ for ([findings, section 7](FINDINGS.md#7-deletes-updates-and-other-sessions)). O
 the passages' foreign key `ON DELETE RESTRICT`, so an article is deleted with its passages first:
 
 ```sql
+SET @article_id = NULL;  -- the article to remove; NULL deletes nothing
 START TRANSACTION;
 DELETE FROM chunks WHERE article_id = @article_id;
 DELETE FROM articles WHERE article_id = @article_id;
@@ -331,6 +335,7 @@ and saves the output to [results/examples.txt](results/examples.txt).
 8. [Meaning and keywords in one statement](TUTORIAL.md#8-meaning-and-keywords-in-one-statement)
 9. [A limit of the keyword side](TUTORIAL.md#9-a-limit-of-the-keyword-side)
 10. [One passage per article](TUTORIAL.md#10-one-passage-per-article)
+11. [Let the index choose the distance](TUTORIAL.md#11-let-the-index-choose-the-distance)
 
 ## How it works
 
@@ -487,48 +492,38 @@ model, not the graph.
 
 ## What we found
 
-The short version. Every table, chart, caveat and the conditions of each measurement are in
-[FINDINGS.md](FINDINGS.md), one section per finding; each names its `make` target and results file.
+One line each; the summary, every table, caveat and condition are in
+[FINDINGS.md](FINDINGS.md#summary), and each section names its `make` target and results file.
 
-1. **Hybrid search is no clear gain.** Adding `FULLTEXT` keyword search to vector search fixed 5
-   questions and broke 3 (sign test p of about 0.73).
-   [More](FINDINGS.md#1-which-questions-get-confused-and-does-hybrid-search-help)
-2. **Put the filter in the vector query.** MariaDB reads the index in distance order and applies
-   the `WHERE` as it goes: recall@5 = 1.000 for 13 filters admitting 3% to 93% of the passages.
-   Taking the N nearest first and filtering afterwards lost up to 88% of the true top 5. For a
-   selective length filter, a B-tree plan was faster than the vector index. This holds while the
-   index fits `mhnsw_max_cache_size` (see item 10).
-   [More](FINDINGS.md#2-filtered-search-in-one-statement)
-3. **The index was 8 to 10 times faster than an exact scan, at recall@10 0.905** (medians of 0.83
-   and 0.64 ms against 7.11 and 6.52 ms in two runs on our laptop). [More](FINDINGS.md#3-the-index-compared-with-an-exact-search)
-4. **A recall figure describes one index build.** Twenty builds of the same vectors gave recall@10
-   from 0.870 to 0.955, and the same build answers differently right after a restart.
-   [More](FINDINGS.md#4-every-index-build-is-a-different-graph)
-5. **Several natural ways of writing the search silently lose the index**, a join sorted by
-   distance takes a slower, exact path, and straight after a load the optimizer skips the index
-   until the statistics are refreshed. [More](FINDINGS.md#5-query-traps)
-6. **One passage per article** found the correct article for 2 more of 60 questions; not
-   significant. [More](FINDINGS.md#6-one-passage-per-article-finds-two-more-answers-not-significantly)
-7. **A foreign-key cascade damages the vector index; a direct delete does not.** This held for a
-   cosine and a euclidean index, at `M=6` and `M=16`, on a 46-row table, and in a one-file SQL
-   reproduction with random vectors ([sql/cascade_repro.sql](sql/cascade_repro.sql)). Ordinary deletes and
-   updates change the index in the same transaction. A REPEATABLE READ session that searches
-   again after another session's commit can leave the new row out of every later index search until
-   `FLUSH TABLES` (0 of 100 trials found it).
-   [More](FINDINGS.md#7-deletes-updates-and-other-sessions)
-8. **The source text has formula residue**, and 194 of 5,103 passages exceed the model's 512
-   tokens. [More](FINDINGS.md#8-data-quality-problems-in-the-source-text)
-9. **Passage length and overlap made no clear difference.** Passages of 100 or 400 words, or
-   200 with 50 words of overlap, found the correct article for one or two fewer questions than
-   ours, none significantly. [More](FINDINGS.md#9-passage-length-and-overlap-no-clear-difference)
-10. **With twenty times more vectors, the cache decides filtered recall.** Grown with synthetic
-    copies to 102,060 rows, the filtered search fell to recall@5 0.320 to 0.627 under the default
-    16 MiB `mhnsw_max_cache_size`, and stayed at 0.887 to 0.973 with 1 GiB. Up to 25,515 rows, 1 GiB
-    kept it at 0.987 to 1.000. Without a filter, the default
-    `mhnsw_ef_search` of 20 found only 0.203 to 0.223 of the true top 10 at 102,060 rows, and 640
-    found 0.797 to 0.813. [More](FINDINGS.md#10-twenty-times-more-vectors-the-cache-decides-filtered-recall)
+1. [Hybrid search is no clear gain](FINDINGS.md#1-which-questions-get-confused-and-does-hybrid-search-help): 5 questions fixed, 3 broken.
+2. [Put the filter in the vector query](FINDINGS.md#2-filtered-search-in-one-statement): exact top 5 for 13 filters on our 5,103 passages.
+3. [The index was 8 to 10 times faster than an exact scan](FINDINGS.md#3-the-index-compared-with-an-exact-search), at recall@10 0.905.
+4. [Every index build is a different graph](FINDINGS.md#4-every-index-build-is-a-different-graph): recall@10 0.870 to 0.955 over 20 builds.
+5. [Natural ways of writing the search silently lose the index](FINDINGS.md#5-query-traps).
+6. [One passage per article](FINDINGS.md#6-one-passage-per-article-finds-two-more-answers-not-significantly) found 2 more answers, not significantly.
+7. [Cascade deletes damage the vector index, and a repeatable-read reader can hide a new row from it](FINDINGS.md#7-deletes-updates-and-other-sessions).
+8. [The source text has formula residue](FINDINGS.md#8-data-quality-problems-in-the-source-text).
+9. [Passage length and overlap made no clear difference](FINDINGS.md#9-passage-length-and-overlap-no-clear-difference).
+10. [On twenty times more vectors, cache size and search width decide recall](FINDINGS.md#10-twenty-times-more-vectors-the-cache-decides-filtered-recall).
 
 ## Method
+
+**The 60 questions** ([data_quant/questions.csv](data_quant/questions.csv)) are the ground truth for
+the hit rates and verdicts. The team wrote or chose them. Each names the article that answers it
+and, for 52, a rival article that is easy to confuse with it. There are 12 per category:
+
+| Category | The question... |
+|---|---|
+| `definition` | asks what a concept is or how it works (the control group) |
+| `near_synonym` | has a correct and a rival article that are different concepts with overlapping words |
+| `polysemy` | uses a word that means something else in another article ("margin", "swap") |
+| `acronym` | turns on an acronym or symbol |
+| `direction` | asks for a distinction that is directional or negated |
+
+The `wording` column says where a question came from. 32 are `adapted`: paraphrased, or translated,
+from a public forum or web page named in `source_url`. 28 are `unrecorded`: written by the team or
+taken from a page we did not note down. The labels are the team's judgement; who reviewed them is
+in [Limitations](#limitations).
 
 1. Fetch 204 articles through the MediaWiki API ([scripts/build_corpus.py](scripts/build_corpus.py));
    the text is committed, so results do not change when Wikipedia does.
@@ -644,7 +639,9 @@ the search.
 We measured everything on one corpus, with one embedding model, on one laptop. Our own index uses
 `M=6`. We tried `M=16` and `M=32` only on scratch copies of the table.
 
-Recall and the hit rates depend on the index, and each figure comes from a single index build.
+Recall and the hit rates depend on the index. The figures for hybrid search, filtered search, the
+index against the exact scan and one passage per article each come from one index build; the
+build, `M` and chunk-size comparisons use several.
 [Findings, section 4](FINDINGS.md#4-every-index-build-is-a-different-graph) shows how much they change from one build to the next.
 
 A small cosine distance means a passage is close to the question. It does not mean the passage

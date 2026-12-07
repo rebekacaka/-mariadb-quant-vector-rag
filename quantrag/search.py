@@ -99,7 +99,7 @@ def choose_statement(args: SearchArgs, vector: bytes) -> Tuple[str, Tuple[Any, .
                                                    args.linked_from)
     if args.strategy in ("auto", "index"):
         # auto follows make filters (results/filters.csv): MariaDB's own index-then-filter plan kept recall
-        # at 1.0 for every filter, while oversampling lost up to 85% of the true top 5
+        # at 1.0 for every filter, while oversampling lost up to 88% of the true top 5
         return FILTERED_INDEX_SQL, filtered_params(vector, args.category, args.min_words, args.k,
                                                    args.linked_from)
     candidates = args.k * DEFAULT_OVERSAMPLE

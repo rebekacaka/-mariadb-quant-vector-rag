@@ -5,6 +5,7 @@ Each section names the `make` target that reproduces it and the results file it 
 
 ## Contents
 
+- [Summary](#summary)
 - [1. Which questions get confused, and does hybrid search help?](#1-which-questions-get-confused-and-does-hybrid-search-help)
 - [2. Filtered search in one statement](#2-filtered-search-in-one-statement)
 - [3. The index compared with an exact search](#3-the-index-compared-with-an-exact-search)
@@ -16,6 +17,46 @@ Each section names the `make` target that reproduces it and the results file it 
 - [9. Passage length and overlap: no clear difference](#9-passage-length-and-overlap-no-clear-difference)
 - [10. Twenty times more vectors: the cache decides filtered recall](#10-twenty-times-more-vectors-the-cache-decides-filtered-recall)
 - [Reproducing each result](#reproducing-each-result)
+
+## Summary
+
+1. **Hybrid search is no clear gain.** Adding `FULLTEXT` keyword search to vector search fixed 5
+   questions and broke 3 (sign test p of about 0.73).
+   [More](#1-which-questions-get-confused-and-does-hybrid-search-help)
+2. **Put the filter in the vector query.** MariaDB reads the index in distance order and applies
+   the `WHERE` as it goes: recall@5 = 1.000 for 13 filters admitting 3% to 93% of the passages.
+   Taking the N nearest first and filtering afterwards lost up to 88% of the true top 5. For a
+   selective length filter, a B-tree plan was faster than the vector index. These are results at
+   5,103 passages; item 10 shows how recall changes on larger tables.
+   [More](#2-filtered-search-in-one-statement)
+3. **The index was 8 to 10 times faster than an exact scan, at recall@10 0.905** (medians of 0.83
+   and 0.64 ms against 7.11 and 6.52 ms in two runs on our laptop). [More](#3-the-index-compared-with-an-exact-search)
+4. **A recall figure describes one index build.** Twenty builds of the same vectors gave recall@10
+   from 0.870 to 0.955, and the same build answers differently right after a restart.
+   [More](#4-every-index-build-is-a-different-graph)
+5. **Several natural ways of writing the search silently lose the index**, a join sorted by
+   distance takes a slower, exact path, and straight after a load the optimizer skips the index
+   until the statistics are refreshed. [More](#5-query-traps)
+6. **One passage per article** found the correct article for 2 more of 60 questions; not
+   significant. [More](#6-one-passage-per-article-finds-two-more-answers-not-significantly)
+7. **A foreign-key cascade damages the vector index; a direct delete does not.** This held for a
+   cosine and a euclidean index, at `M=6` and `M=16`, on a 46-row table, and in a one-file SQL
+   reproduction with random vectors ([sql/cascade_repro.sql](sql/cascade_repro.sql)). Ordinary deletes and
+   updates change the index in the same transaction. A REPEATABLE READ session that searches
+   again after another session's commit can leave the new row out of every later index search until
+   `FLUSH TABLES` (0 of 100 trials found it).
+   [More](#7-deletes-updates-and-other-sessions)
+8. **The source text has formula residue**, and 194 of 5,103 passages exceed the model's 512
+   tokens. [More](#8-data-quality-problems-in-the-source-text)
+9. **Passage length and overlap made no clear difference.** Passages of 100 or 400 words, or
+   200 with 50 words of overlap, found the correct article for one or two fewer questions than
+   ours, none significantly. [More](#9-passage-length-and-overlap-no-clear-difference)
+10. **With twenty times more vectors, the cache decides filtered recall.** Grown with synthetic
+    copies to 102,060 rows, the filtered search fell to recall@5 0.320 to 0.627 under the default
+    16 MiB `mhnsw_max_cache_size`, and stayed at 0.887 to 0.973 with 1 GiB. Up to 25,515 rows, 1 GiB
+    kept it at 0.987 to 1.000. Without a filter, the default
+    `mhnsw_ef_search` of 20 found only 0.203 to 0.223 of the true top 10 at 102,060 rows, and 640
+    found 0.797 to 0.813. [More](#10-twenty-times-more-vectors-the-cache-decides-filtered-recall)
 
 ## Conditions
 
@@ -504,7 +545,8 @@ Recall@5 of the filtered search in one statement (the **index** strategy of
 | 25,515 | 37.7 MB | 0.683 to 0.690 / 1.000 | 0.690 to 0.730 / 0.987 to 0.997 | 0.903 to 0.943 / 1.000 |
 | 102,060 | 113.2 MB | 0.327 to 0.350 / 0.913 to 0.923 | 0.320 to 0.350 / 0.887 to 0.893 | 0.617 to 0.627 / 0.973 |
 
-- **The filtered search stays exact while the graph fits the cache.** Once the index is larger
+- **Up to 25,515 rows, the filtered search stayed exact or nearly so while the graph fitted the
+  cache.** Once the index is larger
   than the default 16 MiB, recall under a selective filter falls with every size step, and up to
   22% of the results came back with fewer than 5 rows. With a 1 GiB cache the same tables gave
   0.987 to 1.000 up to 25,515 rows, and no short results at any size. This is the measurement
