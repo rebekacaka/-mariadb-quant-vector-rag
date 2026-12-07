@@ -30,7 +30,7 @@ Each section names the `make` target that reproduces it and the results file it 
    selective length filter, a B-tree plan was faster than the vector index. These are results at
    5,103 passages; item 10 shows how recall changes on larger tables.
    [More](#2-filtered-search-in-one-statement)
-3. **The index was about 9 to 10 times faster than an exact scan, at recall@10 0.905** (medians of 0.83
+3. **The index was 8.6 to 10 times faster than an exact scan, at recall@10 0.905** (medians of 0.83
    and 0.64 ms against 7.11 and 6.52 ms in two runs on our laptop). [More](#3-the-index-compared-with-an-exact-search)
 4. **A recall figure describes one index build.** Twenty builds of the same vectors gave recall@10
    from 0.870 to 0.955, and the same build answers differently right after a restart.
@@ -209,7 +209,7 @@ questions, a difference of a few points between two hit rates is within this noi
 times are tighter: 0.737 to 0.897 ms and 0.595 to 0.678 ms for the index, 6.677 to 9.046 ms and
 6.396 to 6.659 ms for the exact search (run 3, run 4).
 
-The index was about 9 to 10 times faster and returned about 90% of the exact top 10 **on this
+The index was 8.6 to 10 times faster and returned about 90% of the exact top 10 **on this
 build**. Over 20 other builds, the same measurement ranged from 0.870 to 0.955 (next section).
 Each column is one `make eval NAME=...` run, one row per question.
 

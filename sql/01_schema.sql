@@ -48,7 +48,7 @@ CREATE TABLE IF NOT EXISTS questions (
   correct_article_id INT NOT NULL,
   rival_article_id   INT NULL,                     -- some questions have no rival
   source_url         VARCHAR(512) NULL,            -- link to the original post
-  wording            VARCHAR(16)  NULL,            -- verbatim, adapted or own
+  wording            VARCHAR(16)  NULL,            -- adapted (from a named source) or unrecorded
   FOREIGN KEY (correct_article_id) REFERENCES articles(article_id) ON DELETE RESTRICT, -- block delete so hand-written questions aren't wiped
   FOREIGN KEY (rival_article_id)   REFERENCES articles(article_id) ON DELETE SET NULL  -- keep the question if only the rival gets removed
 );

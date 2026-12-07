@@ -1,6 +1,6 @@
 # Learn vector search in MariaDB
 
-Twelve steps, from one stored vector to hybrid search, in plain SQL. Run them after
+Thirteen steps, from one stored vector to hybrid search, in plain SQL. Run them after
 [Setup](README.md#setup) in the README; `make setup-sql` is enough. They need only the database, no Python. All the steps are in
 [sql/examples.sql](sql/examples.sql): `make examples` runs them and saves the output to
 [results/examples.txt](results/examples.txt), which is where every table below comes from. To try
@@ -351,6 +351,39 @@ ORDER BY n.distance;
 
 `EXPLAIN` on it shows `key = embedding` for the derived table. K is an upper bound on the answer:
 if all 20 rows pass, there may be more, so ask again with a larger K.
+
+## 13. Build it yourself
+
+Everything above used our loaded tables. To start your own, this is all it takes; four numbers per
+vector instead of 384, so you can type them.
+
+```sql
+CREATE TABLE tutorial_toy (
+  id        INT AUTO_INCREMENT PRIMARY KEY,
+  label     VARCHAR(40) NOT NULL,
+  embedding VECTOR(4) NOT NULL,            -- your model's dimension: 384 for our passages
+  VECTOR INDEX (embedding) M=6 DISTANCE=COSINE
+);
+INSERT INTO tutorial_toy (label, embedding) VALUES
+  ('interest rates', VEC_FromText('[0.9, 0.1, 0.0, 0.1]')),
+  ('bond prices',    VEC_FromText('[0.8, 0.3, 0.1, 0.0]')),
+  ('stock options',  VEC_FromText('[0.1, 0.9, 0.2, 0.1]')),
+  ('order books',    VEC_FromText('[0.0, 0.1, 0.9, 0.3]'));
+
+SET SESSION mhnsw_ef_search = 40;          -- candidates kept per search; default 20
+SELECT label, ROUND(VEC_DISTANCE_COSINE(embedding, VEC_FromText('[1, 0.2, 0, 0]')), 3) AS distance
+FROM tutorial_toy
+ORDER BY VEC_DISTANCE_COSINE(embedding, VEC_FromText('[1, 0.2, 0, 0]'))
+LIMIT 2;
+```
+
+| label | distance |
+|---|---|
+| interest rates | 0.010 |
+| bond prices | 0.020 |
+
+`M` is set when the index is built (larger: better recall, slower inserts); `mhnsw_ef_search` can
+be changed at any time. `DROP TABLE tutorial_toy;` removes it.
 
 ## Further reading
 

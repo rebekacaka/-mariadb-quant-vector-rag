@@ -1,7 +1,7 @@
 -- Learn vector search in MariaDB, one statement at a time.
 --
 -- This file is the tutorial in TUTORIAL.md ("Learn vector search in MariaDB") as one runnable
--- script, all twelve steps. Every search uses the same question vector, @q:
+-- script, all thirteen steps. Every search uses the same question vector, @q:
 -- the stored embedding of the introduction of the article "Implied volatility". Using a stored
 -- vector means no Python and no embedding model are needed: only the loaded database.
 --
@@ -176,3 +176,28 @@ FROM (SELECT chunk_id, VEC_DISTANCE_COSINE(embedding, @q) AS distance
       FROM chunks ORDER BY distance LIMIT 20) AS n
 WHERE n.distance < 0.15
 ORDER BY n.distance;
+
+
+-- Step 13. Build it yourself, on a toy table you can copy: a vector column with its index, inserts
+-- from text, a search, and the one search setting. Four numbers per vector instead of 384.
+DROP TABLE IF EXISTS tutorial_toy;
+CREATE TABLE tutorial_toy (
+  id        INT AUTO_INCREMENT PRIMARY KEY,
+  label     VARCHAR(40) NOT NULL,
+  embedding VECTOR(4) NOT NULL,            -- the model's dimension: 384 for our passages
+  VECTOR INDEX (embedding) M=6 DISTANCE=COSINE
+);
+INSERT INTO tutorial_toy (label, embedding) VALUES
+  ('interest rates', VEC_FromText('[0.9, 0.1, 0.0, 0.1]')),
+  ('bond prices',    VEC_FromText('[0.8, 0.3, 0.1, 0.0]')),
+  ('stock options',  VEC_FromText('[0.1, 0.9, 0.2, 0.1]')),
+  ('order books',    VEC_FromText('[0.0, 0.1, 0.9, 0.3]'));
+
+SET SESSION mhnsw_ef_search = 40;          -- candidates kept per search; default 20
+SELECT label, ROUND(VEC_DISTANCE_COSINE(embedding, VEC_FromText('[1, 0.2, 0, 0]')), 3) AS distance
+FROM tutorial_toy
+ORDER BY VEC_DISTANCE_COSINE(embedding, VEC_FromText('[1, 0.2, 0, 0]'))
+LIMIT 2;
+SET SESSION mhnsw_ef_search = DEFAULT;
+
+DROP TABLE tutorial_toy;

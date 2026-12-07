@@ -21,9 +21,9 @@ Three ways in, the lightest first. Requirements are in [Setup](#setup).
 
 | You want to | Run | Then read |
 |---|---|---|
-| Learn vector search in plain SQL, without Python models | `make setup-sql`, then `make examples` | [TUTORIAL.md](TUTORIAL.md): twelve steps, each one statement and its output |
+| Learn vector search in plain SQL, without Python models | `make setup-sql`, then `make examples` | [TUTORIAL.md](TUTORIAL.md): thirteen steps, each one statement and its output |
 | Ask your own questions | `make setup`, then `make search Q="..."`; or, after `make setup-sql`, `make search-light Q="..."` (no PyTorch) | [Ask one question](#ask-one-question), for the flags |
-| Check our findings | `make reproduce` on a loaded database | [What we found](#what-we-found) and [Method](#method) |
+| Check our findings | `make reproduce` on a loaded database | [FINDINGS.md](FINDINGS.md#summary), the summary of all findings, and [Method](#method) |
 
 ## Headline results
 
@@ -173,7 +173,7 @@ see, the database user and the tests are in [SETUP.md](SETUP.md).
 
 ## Learn vector search in MariaDB
 
-[TUTORIAL.md](TUTORIAL.md) teaches MariaDB's vector search in twelve steps of plain SQL, each with
+[TUTORIAL.md](TUTORIAL.md) teaches MariaDB's vector search in thirteen steps of plain SQL, each with
 its real output: from one stored vector through joins, filters and hybrid search to the traps that
 lose the index. `make setup-sql`, then `make examples`.
 
@@ -270,22 +270,6 @@ the results file it comes from.
 | `M` | 6 (the default) in our schema; **16 recommended** for a new deployment | Measure the default before copying a value tuned elsewhere; the [`M` sweep](DESIGN.md#index-settings-the-sweeps) shows `M=16` at recall@10 0.99 with the default `ef_search` | `M=16` makes inserts 2.6 times slower. We kept 6: changing it would rebuild the index every result here was measured on |
 | `mhnsw_ef_search` | 20 (the default) everywhere | One setting for every experiment; with `M=16`, 20 is already enough | With `M=6`, 40 would raise recall and narrow the spread between builds for well under 1 ms ([sweeps](DESIGN.md#index-settings-the-sweeps)) |
 | Filtered search | Filter in the same statement (`--strategy auto`) | Uses the index without the recall loss of filtering afterwards ([findings, section 2](FINDINGS.md#2-filtered-search-in-one-statement)) | 1.6 to 2.6 ms slower than taking the 100 nearest and then filtering. The exact scan (`--strategy exact`) was faster for selective filters, and is also the safer choice when the index outgrows the cache ([section 10](FINDINGS.md#10-twenty-times-more-vectors-the-cache-decides-filtered-recall)) |
-
-## What we found
-
-One line each; the summary, every table, caveat and condition are in
-[FINDINGS.md](FINDINGS.md#summary), and each section names its `make` target and results file.
-
-1. [Hybrid search is no clear gain](FINDINGS.md#1-which-questions-get-confused-and-does-hybrid-search-help): 5 or 6 questions fixed, 3 broken.
-2. [Put the filter in the vector query](FINDINGS.md#2-filtered-search-in-one-statement): exact top 5 for 13 filters on our 5,103 passages.
-3. [The index was about 9 to 10 times faster than an exact scan](FINDINGS.md#3-the-index-compared-with-an-exact-search), at recall@10 0.905.
-4. [Every index build is a different graph](FINDINGS.md#4-every-index-build-is-a-different-graph): recall@10 0.870 to 0.955 over 20 builds.
-5. [Natural ways of writing the search silently lose the index](FINDINGS.md#5-query-traps).
-6. [One passage per article](FINDINGS.md#6-one-passage-per-article-finds-two-more-answers-not-significantly) found 2 more answers, not significantly.
-7. [Cascade deletes damage the vector index, and a repeatable-read reader can hide a new row from it](FINDINGS.md#7-deletes-updates-and-other-sessions).
-8. [The source text has formula residue](FINDINGS.md#8-data-quality-problems-in-the-source-text).
-9. [Passage length and overlap made no clear difference](FINDINGS.md#9-passage-length-and-overlap-no-clear-difference).
-10. [On larger tables, cache size and search width decide recall](FINDINGS.md#10-twenty-times-more-vectors-the-cache-decides-filtered-recall): synthetic up to 102,060 rows, real text up to 20,906.
 
 ## Method
 
