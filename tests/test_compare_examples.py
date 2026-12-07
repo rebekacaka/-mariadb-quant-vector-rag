@@ -69,3 +69,17 @@ def test_the_header_is_not_a_row() -> None:
     rows = [item for item in parse(text()) if item[0] == "row"]
     assert len(rows) == 2
     assert rows[0][1] == ("id", "table", "type", "key", "rows", "r_filtered")
+
+
+def results(*rows: str) -> str:
+    return "SELECT\n--\n| title | dist |\n" + "".join(f"| {r} | 0.3 |\n" for r in rows) + "--\n"
+
+
+def test_one_missed_neighbour_in_a_distance_ranked_table_is_only_reported() -> None:
+    failures, notes = compare(parse(results("a", "b", "c")), parse(results("a", "c", "d")))
+    assert failures == [] and notes
+
+
+def test_two_missed_neighbours_fail() -> None:
+    failures, _ = compare(parse(results("a", "b", "c")), parse(results("a", "d", "e")))
+    assert failures

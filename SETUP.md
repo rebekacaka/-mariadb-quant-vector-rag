@@ -185,7 +185,8 @@ MariaDB 11.8 service container, where an unreachable server fails the job instea
 A third job follows this README on an x86 and an ARM runner: `make setup-sql` from scratch, then
 `make examples`. [scripts/compare_examples.py](scripts/compare_examples.py) then compares the output
 with the committed [results/examples.txt](results/examples.txt). Any change in a plan's table
-order, access type, key or result rows fails the job. The optimizer's row estimates and `ANALYZE`'s
+order, access type, key or result rows fails the job, except that a distance-ranked search may
+miss one neighbour (the index is approximate, and the ARM runner once did). The optimizer's row estimates and `ANALYZE`'s
 counts may differ, because they depend on the build. The script, run on the Intel Mac's output,
 found only three row estimates changed. On the fresh clone made before ingest ran `ANALYZE TABLE`,
 it reports the three plans that read `articles` first.

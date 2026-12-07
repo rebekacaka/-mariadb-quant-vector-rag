@@ -17,7 +17,10 @@ reported but never fail the comparison:
   HNSW graph, and every build is a different graph (FINDINGS.md section 4).
 
 The table a plan reads first, its access type, key, ref and Extra must match, and so must every
-result row.
+result row, with one exception. A search ranked by distance goes through the approximate index, and
+every build is a different graph: it can miss a true neighbour and return the next one instead (the
+ARM runner did, for the fifth row of tutorial step 5). In a table with a ``dist`` or ``distance``
+column and at least three rows, at most ``MISSED_ROWS`` row may differ; it is reported, and two or more fail.
 
 Reads the two files given; writes nothing. Exit code 1 if anything that must match differs.
 
@@ -25,12 +28,14 @@ Usage: python -m scripts.compare_examples <committed examples.txt> <new examples
 """
 
 import sys
-from typing import List, Optional, Sequence, Tuple
+from typing import List, Optional, Sequence, Set, Tuple
 
 # plan columns that may differ between two correct builds
 REPORTED_ONLY = {"rows", "filtered", "r_rows", "r_filtered"}
 REL_TOLERANCE = 1e-5
 ABS_TOLERANCE = 1e-6
+DISTANCE_COLUMNS = {"dist", "distance"}
+MISSED_ROWS = 1
 
 # ("text", line) or ("row", header, cells): header is the table's column names
 Item = Tuple[str, Tuple[str, ...], Tuple[str, ...]]
@@ -76,12 +81,53 @@ def same_value(a: str, b: str) -> bool:
     return abs(x - y) <= ABS_TOLERANCE + REL_TOLERANCE * abs(y)
 
 
+def tables(items: Sequence[Item]) -> List[List[int]]:
+    """The positions of the rows of each result table, in order."""
+    found: List[List[int]] = []
+    for i, item in enumerate(items):
+        if item[0] != "row":
+            continue
+        if found and found[-1][-1] == i - 1 and items[i - 1][1] == item[1]:
+            found[-1].append(i)
+        else:
+            found.append([i])
+    return found
+
+
+def approximate_rows(expected: Sequence[Item], actual: Sequence[Item]) -> Set[int]:
+    """Positions inside distance-ranked tables that differ by no more than ``MISSED_ROWS`` rows.
+
+    Rows are matched as a set, not by position: a missed neighbour moves every row after it up.
+    """
+    allowed: Set[int] = set()
+    for positions in tables(expected):
+        header = expected[positions[0]][1]
+        # a one- or two-row result has no "last neighbour" to lose: it must match
+        if len(positions) < 3 or not DISTANCE_COLUMNS & set(header) or positions[-1] >= len(actual):
+            continue
+        if any(actual[i][0] != "row" or actual[i][1] != header for i in positions):
+            continue
+        unmatched = [actual[i][2] for i in positions]
+        missing = 0
+        for i in positions:
+            for row in unmatched:
+                if all(same_value(a, b) for a, b in zip(expected[i][2], row)):
+                    unmatched.remove(row)
+                    break
+            else:
+                missing += 1
+        if missing <= MISSED_ROWS:
+            allowed.update(positions)
+    return allowed
+
+
 def compare(expected: Sequence[Item], actual: Sequence[Item]) -> Tuple[List[str], List[str]]:
     """(failures, notes): differences that must not happen, and allowed ones worth showing."""
     failures: List[str] = []
     notes: List[str] = []
     if len(expected) != len(actual):
         failures.append(f"{len(expected)} lines and rows expected, {len(actual)} found")
+    approximate = approximate_rows(expected, actual)
     for number, (want, got) in enumerate(zip(expected, actual), start=1):
         kind, header, want_cells = want
         if got[0] != kind or got[1] != header or len(got[2]) != len(want_cells):
@@ -91,7 +137,8 @@ def compare(expected: Sequence[Item], actual: Sequence[Item]) -> Tuple[List[str]
             if same_value(a, b):
                 continue
             message = f"item {number}, {column}: expected {a!r}, found {b!r}"
-            (notes if column in REPORTED_ONLY else failures).append(message)
+            allowed = column in REPORTED_ONLY or number - 1 in approximate
+            (notes if allowed else failures).append(message)
     return failures, notes
 
 
@@ -104,7 +151,7 @@ def main() -> None:
         actual = parse(f.read())
     failures, notes = compare(expected, actual)
     for note in notes:
-        print("allowed difference (estimate or build-dependent count):", note)
+        print("allowed difference (depends on the build):", note)
     for failure in failures:
         print("DIFFERENT:", failure)
     print(f"{len(expected)} lines and rows compared: {len(failures)} different, "

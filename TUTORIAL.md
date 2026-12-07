@@ -11,7 +11,8 @@ docker compose exec db sh -c 'mariadb -u"$MARIADB_USER" -p"$MARIADB_PASSWORD" --
 ```
 
 The plans and row counts below come from our database. Yours should show the same plans and return
-the same rows; the `rows` column of `EXPLAIN` is an estimate and can differ a little. If step 4
+the same rows; the `rows` column of `EXPLAIN` is an estimate and can differ a little, and a search
+through the approximate index can occasionally return a different last row. If step 4
 shows `a` read first, see the end of step 4.
 
 Three ideas first:
