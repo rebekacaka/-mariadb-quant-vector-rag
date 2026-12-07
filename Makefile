@@ -1,4 +1,4 @@
-.PHONY: setup setup-sql db user schema ingest links questions search eval atlas sweep filters builds m-sweep diversity join-path traps restart-effect native-cost deletes cascade-distance plan-stats chunk-size scale scale-ef scale-real cascade-repro concurrency concurrency-size mechanisms search-light onnx-check examples charts check-numbers intervals reproduce reproduce-all test test-db clean
+.PHONY: setup setup-sql db user schema ingest links questions search eval atlas sweep filters builds m-sweep diversity headline-builds join-path traps restart-effect native-cost deletes cascade-distance plan-stats chunk-size scale scale-ef scale-real cascade-repro concurrency concurrency-size mechanisms search-light onnx-check examples charts check-numbers intervals reproduce reproduce-all test test-db clean
 
 # The Python that creates the virtual environments: `make setup PYTHON=python3.12` when `python3`
 # is an older version (a Mac's default often is).
@@ -126,6 +126,11 @@ m-sweep: db $(VENV)
 diversity: db $(VENV)
 	$(PY) -m quantrag.diversity $(NAME)
 
+# Filtered, hybrid, index-vs-exact and diversity on 5 fresh builds in quantrag_test:
+# results/headline_builds.csv
+headline-builds: db $(VENV)
+	$(PY) -m scripts.headline_builds
+
 # Passages of 100, 200 (ours) and 400 words, and 200 with 50 words of overlap, in a scratch table:
 # hit@1, hit@5, verdicts, recall@10, fixed/broke vs 200 words, 2 runs:
 # results/chunk_size[_$(NAME)].csv, results/chunk_size_questions[_$(NAME)].csv
@@ -221,9 +226,10 @@ reproduce: questions
 	$(PY) -m quantrag.traps $(REPRO)
 	$(PY) -m quantrag.native_cost $(REPRO)
 
-# Everything `reproduce` runs, plus the twelve long experiments (scratch builds and server restarts),
+# Everything `reproduce` runs, plus the thirteen long experiments (scratch builds and server restarts),
 # also into *_$(REPRO) files: your quantrag tables are not changed, but the server is restarted.
 reproduce-all: reproduce
+	$(PY) -m scripts.headline_builds $(REPRO)
 	$(PY) -m quantrag.builds $(REPRO)
 	$(PY) -m quantrag.m_sweep $(REPRO)
 	$(PY) -m quantrag.deletes $(REPRO)

@@ -1,6 +1,6 @@
 # Learn vector search in MariaDB
 
-Eleven steps, from one stored vector to hybrid search, in plain SQL. Run them after
+Twelve steps, from one stored vector to hybrid search, in plain SQL. Run them after
 [Setup](README.md#setup) in the README; `make setup-sql` is enough. They need only the database, no Python. All the steps are in
 [sql/examples.sql](sql/examples.sql): `make examples` runs them and saves the output to
 [results/examples.txt](results/examples.txt), which is where every table below comes from. To try
@@ -316,6 +316,41 @@ FROM chunks ORDER BY VEC_DISTANCE(embedding, @q) LIMIT 3;
 The project's own statements name `VEC_DISTANCE_COSINE` all the same: it says in the query what
 the ranking means, and a test ([tests/test_db.py](tests/test_db.py)) checks that the plans use
 the index.
+
+## 12. Only passages close enough
+
+"Give me everything closer than 0.15" looks like a `WHERE` clause. Written that way the index is
+not used: MariaDB's vector index answers `ORDER BY distance LIMIT k`, not a bare threshold.
+
+```sql
+EXPLAIN
+SELECT chunk_id FROM chunks WHERE VEC_DISTANCE_COSINE(embedding, @q) < 0.15;
+```
+
+| table | type | key | Extra |
+|---|---|---|---|
+| chunks | ALL | NULL | Using where |
+
+Take the nearest K through the index in a derived table, then apply the cut-off to them:
+
+```sql
+SELECT n.chunk_id, ROUND(n.distance, 3) AS distance
+FROM (SELECT chunk_id, VEC_DISTANCE_COSINE(embedding, @q) AS distance
+      FROM chunks ORDER BY distance LIMIT 20) AS n
+WHERE n.distance < 0.15
+ORDER BY n.distance;
+```
+
+| chunk_id | distance |
+|---|---|
+| 162 | 0.000 |
+| 163 | 0.137 |
+| 173 | 0.142 |
+| 199 | 0.144 |
+| 175 | 0.147 |
+
+`EXPLAIN` on it shows `key = embedding` for the derived table. K is an upper bound on the answer:
+if all 20 rows pass, there may be more, so ask again with a larger K.
 
 ## Further reading
 

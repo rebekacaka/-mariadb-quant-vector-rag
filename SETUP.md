@@ -19,6 +19,7 @@ The short version is in the [README](README.md#setup). This page has the rest.
 Every statement lives in [quantrag/queries.py](quantrag/queries.py), written so it can be pasted
 into the SQL client; values are always bound parameters.
 
+## Requirements and installation
 
 Requirements: Linux or macOS, Docker with Compose (v2, for `up --wait`) and running (on a Mac,
 start Docker Desktop first), Python 3.12 with `venv`, and `make`. If `python3` is an older
@@ -111,7 +112,7 @@ you can compare them without overwriting anything. Index-dependent numbers (reca
 will differ a little from ours, because your index is a different build: expect them inside the
 ranges in [Every index build is a different graph](FINDINGS.md#4-every-index-build-is-a-different-graph).
 
-`make reproduce-all` runs the same, plus the twelve longer experiments (`builds`, `m-sweep`,
+`make reproduce-all` runs the same, plus the thirteen longer experiments (`headline-builds`, `builds`, `m-sweep`,
 `deletes`, `cascade-distance`, `plan-stats`, `chunk-size`, `scale`, `scale-ef`,
 `concurrency`, `concurrency-size`, `mechanisms`, `restart-effect`), also
 into `*_repro.csv` files. They
@@ -148,7 +149,7 @@ and re-embeds the corpus into a scratch table;
 ([quantrag/restart_effect.py](quantrag/restart_effect.py)) restarts the server between passes;
 `make onnx-check` ([quantrag/onnx_check.py](quantrag/onnx_check.py)) compares the two embedders.
 All read the questions loaded by `make questions`. `make reproduce` reruns the eight short ones
-(about a minute and a half); `make reproduce-all` adds the twelve long ones (`builds`, `m-sweep`,
+(about a minute and a half); `make reproduce-all` adds the thirteen long ones (`headline-builds`, `builds`, `m-sweep`,
 `deletes`, `cascade-distance`, `plan-stats`, `chunk-size`, `scale`, `scale-ef`,
 `concurrency`, `concurrency-size`, `mechanisms`, `restart-effect`; 17 minutes on our laptop before `cascade-distance`,
 `plan-stats`, `chunk-size` and `scale` were added, which take about 4, 4, 30 and 50 minutes). Neither

@@ -1,7 +1,7 @@
 -- Learn vector search in MariaDB, one statement at a time.
 --
 -- This file is the tutorial in TUTORIAL.md ("Learn vector search in MariaDB") as one runnable
--- script, all eleven steps. Every search uses the same question vector, @q:
+-- script, all twelve steps. Every search uses the same question vector, @q:
 -- the stored embedding of the introduction of the article "Implied volatility". Using a stored
 -- vector means no Python and no embedding model are needed: only the loaded database.
 --
@@ -157,3 +157,22 @@ FROM chunks ORDER BY distance LIMIT 5;
 SELECT chunk_id, ROUND(VEC_DISTANCE(embedding, @q), 3) AS distance,
        ROUND(VEC_DISTANCE_COSINE(embedding, @q), 3) AS cosine
 FROM chunks ORDER BY VEC_DISTANCE(embedding, @q) LIMIT 3;
+
+
+-- Step 12. Only passages close enough. A bare distance cut-off, WHERE distance < x without
+-- ORDER BY ... LIMIT, cannot use the vector index (the plan reads every row). Take the K nearest
+-- through the index in a derived table first, then apply the cut-off to them.
+EXPLAIN
+SELECT chunk_id FROM chunks WHERE VEC_DISTANCE_COSINE(embedding, @q) < 0.15;
+
+EXPLAIN
+SELECT n.chunk_id, n.distance
+FROM (SELECT chunk_id, VEC_DISTANCE_COSINE(embedding, @q) AS distance
+      FROM chunks ORDER BY distance LIMIT 20) AS n
+WHERE n.distance < 0.15;
+
+SELECT n.chunk_id, ROUND(n.distance, 3) AS distance
+FROM (SELECT chunk_id, VEC_DISTANCE_COSINE(embedding, @q) AS distance
+      FROM chunks ORDER BY distance LIMIT 20) AS n
+WHERE n.distance < 0.15
+ORDER BY n.distance;

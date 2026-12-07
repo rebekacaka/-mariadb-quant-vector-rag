@@ -6,6 +6,7 @@ Each section names the `make` target that reproduces it and the results file it 
 ## Contents
 
 - [Summary](#summary)
+- [The headline figures on five more builds](#the-headline-figures-on-five-more-builds)
 - [1. Which questions get confused, and does hybrid search help?](#1-which-questions-get-confused-and-does-hybrid-search-help)
 - [2. Filtered search in one statement](#2-filtered-search-in-one-statement)
 - [3. The index compared with an exact search](#3-the-index-compared-with-an-exact-search)
@@ -29,7 +30,7 @@ Each section names the `make` target that reproduces it and the results file it 
    selective length filter, a B-tree plan was faster than the vector index. These are results at
    5,103 passages; item 10 shows how recall changes on larger tables.
    [More](#2-filtered-search-in-one-statement)
-3. **The index was 8 to 10 times faster than an exact scan, at recall@10 0.905** (medians of 0.83
+3. **The index was about 9 to 10 times faster than an exact scan, at recall@10 0.905** (medians of 0.83
    and 0.64 ms against 7.11 and 6.52 ms in two runs on our laptop). [More](#3-the-index-compared-with-an-exact-search)
 4. **A recall figure describes one index build.** Twenty builds of the same vectors gave recall@10
    from 0.870 to 0.955, and the same build answers differently right after a restart.
@@ -67,6 +68,24 @@ vector index `M=6`, `mhnsw_ef_search=20` unless stated. Sections 1 and 3 were me
 index built at ingest. Adding the `word_count` index later rebuilt the table and its vector index;
 sections 2 and 5 were measured after that, and section 4 on 20 fresh builds. Section 4 explains why
 this matters.
+
+## The headline figures on five more builds
+
+Sections 1, 2, 3 and 6 were measured on one index build each. We rebuilt the tables five times in a
+scratch database and ran the same modules on each build
+([scripts/headline_builds.py](scripts/headline_builds.py), `make headline-builds`,
+[results/headline_builds.csv](results/headline_builds.csv)):
+
+| Measure | Over the five builds |
+|---|---|
+| recall@10 through the index | 0.912 to 0.953 |
+| median time, index / exact scan | 0.37 to 0.54 ms / 4.18 to 4.96 ms |
+| questions hybrid search fixed / broke | 6 / 3 on every build |
+| worst recall@5 of the filtered search over the 13 filters | 0.997 to 1.000 |
+| worst recall@5 when filtering afterwards | 0.120 to 0.123 |
+| correct article found, plain / one passage per article | 38 to 39 / 40 |
+
+The conclusions hold on every build.
 
 ## 1. Which questions get confused, and does hybrid search help?
 
@@ -162,7 +181,11 @@ What this shows:
   took 1.4 ms against 2.9–3.0 ms for the vector index path. For a filter that admits most rows,
   the exact scan is the slowest option (8.0–8.2 ms at 93%).
 
-So the CLI default (`--strategy auto`) is **index**. Limits: one index build, one corpus of 5,103
+So the CLI default (`--strategy auto`) is **index**. That holds while the index fits the cache: at
+20,906 real passages with the default 16 MiB, the exact scan was both exact and faster for the
+selective `linked from` filter (about 10 ms against 15 to 21 ms at recall 0.810,
+[section 10](#10-twenty-times-more-vectors-the-cache-decides-filtered-recall)); pass
+`--strategy exact` there, or raise the cache. Limits: one index build, one corpus of 5,103
 passages, 13 filters of three kinds; recall is against the exact top 5 of the same filter. The
 links include those in Wikipedia's navigation boxes, not only in the prose, and were fetched on
 2026-12-03, later than the article text.
@@ -634,6 +657,7 @@ Each experiment has its own target (setup and the database are in the README's [
 | `make restart-effect` | `results/restart_effect.csv` | recall in consecutive passes after a server restart, plain, after a wide warm-up and with the smallest cache, 2 runs (restarts the container) |
 | `make native-cost` | `results/native_cost.csv` | insert time with and without the vector index, index size, embedding vs search time, 5 runs |
 | `make deletes` | `results/deletes.csv` | recall, empty results and graph size after deletes (direct and by cascade), updates and re-inserts, 10 builds each |
+| `make headline-builds` | `results/headline_builds.csv` | filtered, hybrid, index-vs-exact and diversity figures on 5 fresh builds |
 | `make cascade-distance` | `results/cascade_distance.csv` | cascade delete vs direct delete with a cosine and a euclidean index, at `M=6` and `M=16` and on a 46-passage table, 3 builds each, 2 runs |
 | `make cascade-repro` | `results/cascade_repro.txt` | the cascade on a euclidean and a cosine index of 1,000 random vectors in plain SQL, with a direct delete as control, 2 runs |
 | `make chunk-size` | `results/chunk_size.csv`, `results/chunk_size_questions.csv` | passages of at most 100, 200 and 400 words and 200 with 50 words of overlap, in a scratch table: hit rates and verdicts through the index and by exact scan, recall@10, fixed/broke vs 200 words, 2 runs |

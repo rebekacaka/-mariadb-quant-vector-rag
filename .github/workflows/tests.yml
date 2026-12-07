@@ -14,6 +14,9 @@ jobs:
       # model, so PyTorch is not installed (this job fails if a test starts to need it)
       - run: pip install -r requirements-sql.txt -r requirements-dev.txt
       - run: python -m pytest tests -m "not db" -v
+      # the pinned type checker over all the code. PyTorch is not installed in this job, so the
+      # config does not report the model library as a missing import
+      - run: pyright -p pyrightconfig-ci.json
 
   integration:
     runs-on: ubuntu-latest

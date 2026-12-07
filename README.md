@@ -21,19 +21,22 @@ Three ways in, the lightest first. Requirements are in [Setup](#setup).
 
 | You want to | Run | Then read |
 |---|---|---|
-| Learn vector search in plain SQL, without Python models | `make setup-sql`, then `make examples` | [TUTORIAL.md](TUTORIAL.md): eleven steps, each one statement and its output |
+| Learn vector search in plain SQL, without Python models | `make setup-sql`, then `make examples` | [TUTORIAL.md](TUTORIAL.md): twelve steps, each one statement and its output |
 | Ask your own questions | `make setup`, then `make search Q="..."`; or, after `make setup-sql`, `make search-light Q="..."` (no PyTorch) | [Ask one question](#ask-one-question), for the flags |
 | Check our findings | `make reproduce` on a loaded database | [What we found](#what-we-found) and [Method](#method) |
 
 ## Headline results
 
-- **A filter in the same statement lost no recall in our runs.** With `WHERE a.category = ?`,
+- **A filter in the same statement lost no recall on our 5,103 passages.** With `WHERE a.category = ?`,
   `c.word_count >= ?` or an `EXISTS` on the link table in the vector query, MariaDB read the HNSW
   index in distance order and dropped rejected rows until `LIMIT` rows passed. For 13
   filters admitting 3% to 93% of the passages, its top 5 matched an exact scan for all 60 questions
   (recall@5 = 1.000). The usual
   workaround, "take the N nearest, then filter", lost up to 88% of the true top 5.
-  ([filtered search](FINDINGS.md#2-filtered-search-in-one-statement))
+  **It does not stay that way on larger tables with the default cache:** at 20,906 real passages
+  recall@5 fell to 0.810, and it was 1.000 again with a 1 GiB `mhnsw_max_cache_size`.
+  ([filtered search](FINDINGS.md#2-filtered-search-in-one-statement),
+  [larger tables](FINDINGS.md#10-twenty-times-more-vectors-the-cache-decides-filtered-recall))
 - **A recall figure describes one index build.** Twenty fresh builds of the same 5,103 vectors gave
   recall@10 from 0.870 to 0.955 at the default `mhnsw_ef_search` of 20. ([index builds](FINDINGS.md#4-every-index-build-is-a-different-graph))
 - **Five natural ways of writing the search silently switch the vector index off**, among them
@@ -44,7 +47,7 @@ Three ways in, the lightest first. Requirements are in [Setup](#setup).
   questions got no row at all from the index, while the same delete made directly on the passages,
   updates and re-inserts left it intact. Our schema therefore refuses that cascade.
   ([deletes, updates and other sessions](FINDINGS.md#7-deletes-updates-and-other-sessions))
-- Adding keyword search to vector search **fixed 5 questions and broke 3**: no clear overall gain.
+- Adding keyword search to vector search **fixed 5 or 6 questions and broke 3**: no clear gain.
   All 60 question labels were reviewed by a team member who did not write them, and all were kept.
 
 ![Recall@10 rises from 0.86 at ef 10 to 0.99 at ef 160 while the median query time stays between 0.3 and 1.4 ms](img/ef_sweep.png)
@@ -170,7 +173,7 @@ see, the database user and the tests are in [SETUP.md](SETUP.md).
 
 ## Learn vector search in MariaDB
 
-[TUTORIAL.md](TUTORIAL.md) teaches MariaDB's vector search in eleven steps of plain SQL, each with
+[TUTORIAL.md](TUTORIAL.md) teaches MariaDB's vector search in twelve steps of plain SQL, each with
 its real output: from one stored vector through joins, filters and hybrid search to the traps that
 lose the index. `make setup-sql`, then `make examples`.
 
@@ -266,16 +269,16 @@ the results file it comes from.
 | Distance | Cosine (`DISTANCE=COSINE`) | The model is trained for cosine; the index must use the queries' function | None found |
 | `M` | 6 (the default) in our schema; **16 recommended** for a new deployment | Measure the default before copying a value tuned elsewhere; the [`M` sweep](DESIGN.md#index-settings-the-sweeps) shows `M=16` at recall@10 0.99 with the default `ef_search` | `M=16` makes inserts 2.6 times slower. We kept 6: changing it would rebuild the index every result here was measured on |
 | `mhnsw_ef_search` | 20 (the default) everywhere | One setting for every experiment; with `M=16`, 20 is already enough | With `M=6`, 40 would raise recall and narrow the spread between builds for well under 1 ms ([sweeps](DESIGN.md#index-settings-the-sweeps)) |
-| Filtered search | Filter in the same statement (`--strategy auto`) | Best of the three strategies measured ([findings, section 2](FINDINGS.md#2-filtered-search-in-one-statement)) | 1.6 to 2.6 ms slower than taking the 100 nearest and then filtering, which loses neighbours |
+| Filtered search | Filter in the same statement (`--strategy auto`) | Uses the index without the recall loss of filtering afterwards ([findings, section 2](FINDINGS.md#2-filtered-search-in-one-statement)) | 1.6 to 2.6 ms slower than taking the 100 nearest and then filtering. The exact scan (`--strategy exact`) was faster for selective filters, and is also the safer choice when the index outgrows the cache ([section 10](FINDINGS.md#10-twenty-times-more-vectors-the-cache-decides-filtered-recall)) |
 
 ## What we found
 
 One line each; the summary, every table, caveat and condition are in
 [FINDINGS.md](FINDINGS.md#summary), and each section names its `make` target and results file.
 
-1. [Hybrid search is no clear gain](FINDINGS.md#1-which-questions-get-confused-and-does-hybrid-search-help): 5 questions fixed, 3 broken.
+1. [Hybrid search is no clear gain](FINDINGS.md#1-which-questions-get-confused-and-does-hybrid-search-help): 5 or 6 questions fixed, 3 broken.
 2. [Put the filter in the vector query](FINDINGS.md#2-filtered-search-in-one-statement): exact top 5 for 13 filters on our 5,103 passages.
-3. [The index was 8 to 10 times faster than an exact scan](FINDINGS.md#3-the-index-compared-with-an-exact-search), at recall@10 0.905.
+3. [The index was about 9 to 10 times faster than an exact scan](FINDINGS.md#3-the-index-compared-with-an-exact-search), at recall@10 0.905.
 4. [Every index build is a different graph](FINDINGS.md#4-every-index-build-is-a-different-graph): recall@10 0.870 to 0.955 over 20 builds.
 5. [Natural ways of writing the search silently lose the index](FINDINGS.md#5-query-traps).
 6. [One passage per article](FINDINGS.md#6-one-passage-per-article-finds-two-more-answers-not-significantly) found 2 more answers, not significantly.
@@ -362,8 +365,8 @@ We measured everything on one corpus, with one embedding model, on one laptop. O
 `M=6`. We tried `M=16` and `M=32` only on scratch copies of the table.
 
 Recall and the hit rates depend on the index. The figures for hybrid search, filtered search, the
-index against the exact scan and one passage per article each come from one index build; the
-build, `M` and chunk-size comparisons use several.
+index against the exact scan and one passage per article were first measured on one index build;
+repeated on five more builds they held ([results/headline_builds.csv](results/headline_builds.csv)).
 [Findings, section 4](FINDINGS.md#4-every-index-build-is-a-different-graph) shows how much they change from one build to the next.
 
 A small cosine distance means a passage is close to the question. It does not mean the passage

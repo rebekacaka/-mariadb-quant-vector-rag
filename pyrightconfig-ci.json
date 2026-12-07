@@ -1,0 +1,4 @@
+{
+  "include": ["quantrag", "scripts", "tests"],
+  "reportMissingImports": "none"
+}
