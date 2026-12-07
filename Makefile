@@ -1,4 +1,4 @@
-.PHONY: setup setup-sql db user schema ingest links questions search eval atlas sweep filters builds m-sweep diversity join-path traps restart-effect native-cost deletes cascade-distance plan-stats scale concurrency mechanisms search-light onnx-check examples charts check-numbers intervals reproduce reproduce-all test test-db clean
+.PHONY: setup setup-sql db user schema ingest links questions search eval atlas sweep filters builds m-sweep diversity join-path traps restart-effect native-cost deletes cascade-distance plan-stats chunk-size scale cascade-repro concurrency mechanisms search-light onnx-check examples charts check-numbers intervals reproduce reproduce-all test test-db clean
 
 # The Python that creates the virtual environments: `make setup PYTHON=python3.12` when `python3`
 # is an older version (a Mac's default often is).
@@ -126,9 +126,16 @@ m-sweep: db $(VENV)
 diversity: db $(VENV)
 	$(PY) -m quantrag.diversity $(NAME)
 
+# Passages of 100, 200 (ours) and 400 words, and 200 with 50 words of overlap, in a scratch table:
+# hit@1, hit@5, verdicts, recall@10, fixed/broke vs 200 words, 2 runs:
+# results/chunk_size[_$(NAME)].csv, results/chunk_size_questions[_$(NAME)].csv
+chunk-size: db $(VENV)
+	$(PY) -m quantrag.chunk_size $(NAME)
+
 # The headline results on 5,103 to 102,060 vectors (each passage plus noisy synthetic copies), in a
 # scratch table: recall and time without a filter, and per filter the three strategies, 2 runs:
-# results/scale[_$(NAME)].csv. Reads the index size as root.
+# results/scale[_$(NAME)].csv. Each size under the default 16 MiB mhnsw_max_cache_size and
+# under 1 GiB; reads the index size and sets the cache as root, and restores the default.
 scale: db $(VENV)
 	$(PY) -m quantrag.scale $(NAME)
 
@@ -176,6 +183,12 @@ onnx-check: db $(VENV)
 	$(PY) -m quantrag.onnx_check $(NAME)
 
 # The tutorial (TUTORIAL.md) as one script (no Python needed); output kept in results/examples.txt
+# MDEV-41227 in plain SQL: a cascade delete on a euclidean and a cosine index of 1,000 random
+# 8-number vectors, and a direct delete as control, 2 runs: results/cascade_repro.txt
+cascade-repro: db
+	for run in 1 2; do echo "run $$run"; docker compose exec -T db sh -c 'mariadb -u"$$MARIADB_USER" -p"$$MARIADB_PASSWORD" --table "$$MARIADB_DATABASE"' < sql/cascade_repro.sql; done > results/cascade_repro.txt
+	cat results/cascade_repro.txt
+
 examples: db
 	docker compose exec -T db sh -c 'mariadb -u"$$MARIADB_USER" -p"$$MARIADB_PASSWORD" --default-character-set=utf8mb4 --table --verbose "$$MARIADB_DATABASE"' < sql/examples.sql > results/examples.txt
 	cat results/examples.txt
@@ -191,7 +204,7 @@ reproduce: questions
 	$(PY) -m quantrag.traps $(REPRO)
 	$(PY) -m quantrag.native_cost $(REPRO)
 
-# Everything `reproduce` runs, plus the nine long experiments (scratch builds and server restarts),
+# Everything `reproduce` runs, plus the ten long experiments (scratch builds and server restarts),
 # also into *_$(REPRO) files: your quantrag tables are not changed, but the server is restarted.
 reproduce-all: reproduce
 	$(PY) -m quantrag.builds $(REPRO)
@@ -199,6 +212,7 @@ reproduce-all: reproduce
 	$(PY) -m quantrag.deletes $(REPRO)
 	$(PY) -m quantrag.cascade_distance $(REPRO)
 	$(PY) -m quantrag.plan_stats $(REPRO)
+	$(PY) -m quantrag.chunk_size $(REPRO)
 	$(PY) -m quantrag.scale $(REPRO)
 	$(PY) -m quantrag.concurrency $(REPRO)
 	$(PY) -m quantrag.mechanisms $(REPRO)

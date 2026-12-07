@@ -205,12 +205,14 @@ you can compare them without overwriting anything. Index-dependent numbers (reca
 will differ a little from ours, because your index is a different build: expect them inside the
 ranges in [Every index build is a different graph](FINDINGS.md#4-every-index-build-is-a-different-graph).
 
-`make reproduce-all` runs the same, plus the eight longer experiments (`builds`, `m-sweep`,
-`deletes`, `cascade-distance`, `plan-stats`, `concurrency`, `mechanisms`, `restart-effect`), also
+`make reproduce-all` runs the same, plus the nine longer experiments (`builds`, `m-sweep`,
+`deletes`, `cascade-distance`, `plan-stats`, `chunk-size`, `concurrency`, `mechanisms`,
+`restart-effect`), also
 into `*_repro.csv` files. They
 work on scratch copies of the tables, so your data is not changed, but the database server is
 restarted several times. On our laptop the whole run took 17 minutes, before `cascade-distance`
-and `plan-stats` were added (about 4 minutes each).
+and `plan-stats` were added (about 4 minutes each) and `chunk-size` (about 30 minutes, most of it
+embedding the passages four times).
 
 Each experiment also has its own target; the table of them, with the file each writes, is in
 [FINDINGS.md](FINDINGS.md#reproducing-each-result).
@@ -368,7 +370,7 @@ the results file it comes from.
 
 | Decision | Choice | Why | Cost, and evidence |
 |---|---|---|---|
-| Chunk size | At most about 200 words: whole paragraphs, never across a section | Fits the model's 512-token window with the `Title > Section` prefix; keeps the author's own units | Answers that span two chunks are split; 22.5% of chunks are under 80 words ([results/filters.csv](results/filters.csv)). Other sizes not compared |
+| Chunk size | At most about 200 words: whole paragraphs, never across a section | Fits the model's 512-token window with the `Title > Section` prefix; keeps the author's own units | Answers that span two chunks are split; 22.5% of chunks are under 80 words ([results/filters.csv](results/filters.csv)). 100 and 400 words, and 50 words of overlap, found the correct article for one or two fewer of the 60 questions; no difference was significant ([findings, section 9](FINDINGS.md#9-passage-length-and-overlap-no-clear-difference)) |
 | Overlap | None | Chunks end at paragraph boundaries, so there is no arbitrary cut to bridge; overlap would fill the top 5 with near-duplicates | A sentence loses the previous paragraph's context. Not measured |
 | Title prefix | `Title > Section` before every chunk | Ties short passages ("Definition") to their topic | The prefix words count toward the 200 |
 | Embedding model | `BAAI/bge-small-en-v1.5`, 384 dimensions, normalised, with its query instruction | Runs on a laptop CPU with no API key; small vectors keep the index small | A lower quality ceiling than larger models, none compared. 12.2 ms to embed a question ([results/native_cost.csv](results/native_cost.csv)) |
@@ -444,11 +446,15 @@ The short version. Every table, chart, caveat and the conditions of each measure
 6. **One passage per article** found the correct article for 2 more of 60 questions; not
    significant. [More](FINDINGS.md#6-one-passage-per-article-finds-two-more-answers-not-significantly)
 7. **A foreign-key cascade damages the vector index; a direct delete does not.** This held for a
-   cosine and a euclidean index, at `M=6` and `M=16`, and on a 46-row table. Ordinary deletes and
+   cosine and a euclidean index, at `M=6` and `M=16`, on a 46-row table, and in a one-file SQL
+   reproduction with random vectors ([sql/cascade_repro.sql](sql/cascade_repro.sql)). Ordinary deletes and
    updates change the index in the same transaction.
    [More](FINDINGS.md#7-deletes-updates-and-other-sessions)
 8. **The source text has formula residue**, and 194 of 5,103 passages exceed the model's 512
    tokens. [More](FINDINGS.md#8-data-quality-problems-in-the-source-text)
+9. **Passage length and overlap made no clear difference.** Passages of 100 or 400 words, or
+   200 with 50 words of overlap, found the correct article for one or two fewer questions than
+   ours, none significantly. [More](FINDINGS.md#9-passage-length-and-overlap-no-clear-difference)
 
 ## Method
 
@@ -471,16 +477,17 @@ The short version. Every table, chart, caveat and the conditions of each measure
    ([quantrag/cascade_distance.py](quantrag/cascade_distance.py)) and `make concurrency`
    ([quantrag/concurrency.py](quantrag/concurrency.py)) change the passages of scratch builds;
    `make plan-stats` ([quantrag/plan_stats.py](quantrag/plan_stats.py)) records plans straight
-   after a load;
+   after a load; `make chunk-size` ([quantrag/chunk_size.py](quantrag/chunk_size.py)) re-chunks
+   and re-embeds the corpus into a scratch table;
    `make mechanisms` ([quantrag/mechanisms.py](quantrag/mechanisms.py)) tests two explanations with
    `ANALYZE` and `BENCHMARK`; `make restart-effect`
    ([quantrag/restart_effect.py](quantrag/restart_effect.py)) restarts the server between passes;
    `make onnx-check` ([quantrag/onnx_check.py](quantrag/onnx_check.py)) compares the two embedders.
    All read the questions loaded by `make questions`. `make reproduce` reruns the eight short ones
-   (about a minute and a half); `make reproduce-all` adds the eight long ones (`builds`, `m-sweep`,
-   `deletes`, `cascade-distance`, `plan-stats`, `concurrency`, `mechanisms`, `restart-effect`; 17
-   minutes on our laptop before `cascade-distance` and `plan-stats` were added, which take about 4
-   minutes each). Neither
+   (about a minute and a half); `make reproduce-all` adds the nine long ones (`builds`, `m-sweep`,
+   `deletes`, `cascade-distance`, `plan-stats`, `chunk-size`, `concurrency`, `mechanisms`,
+   `restart-effect`; 17 minutes on our laptop before `cascade-distance`, `plan-stats` and
+   `chunk-size` were added, which take about 4, 4 and 30 minutes). Neither
    runs `onnx-check`, which installs onnxruntime and downloads the model's ONNX export first.
 5. Every query vector is converted to MariaDB's binary format once, before timing. Each timed pass
    follows an untimed warm-up pass; times are medians; every experiment ran at least twice, and a
