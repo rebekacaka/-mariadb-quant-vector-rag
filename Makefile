@@ -1,8 +1,10 @@
-.PHONY: setup setup-sql db user schema ingest links questions search eval atlas sweep filters builds m-sweep diversity headline-builds join-path traps restart-effect native-cost deletes cascade-distance plan-stats chunk-size scale scale-ef scale-real cascade-repro concurrency concurrency-size mechanisms search-light onnx-check examples charts check-numbers intervals reproduce reproduce-all test test-db clean compare-repro
+.PHONY: check-platform setup setup-sql db user schema ingest links questions search eval atlas sweep filters builds m-sweep diversity headline-builds join-path traps restart-effect native-cost deletes cascade-distance plan-stats chunk-size scale scale-ef scale-real cascade-repro concurrency concurrency-size mechanisms search-light onnx-check examples charts check-numbers intervals reproduce reproduce-all test test-db clean compare-repro
 
-# The Python that creates the virtual environments: `make setup PYTHON=python3.12` when `python3`
-# is an older version (a Mac's default often is).
-PYTHON ?= python3
+# The Python that creates the virtual environments: `python3.12` if it runs, else `python3`, because
+# a Mac's default is often older. Override with `make setup PYTHON=...`.
+PYTHON ?= $(shell python3.12 -c '' >/dev/null 2>&1 && echo python3.12 || echo python3)
+# The machine, for the check below
+PLATFORM = $(shell uname -s)-$(shell uname -m)
 # we chose to stop with a message over letting `venv` build an environment with an older Python,
 # because the packages would then fail later with a less clear error, at the cost of one more line
 # per environment
@@ -21,7 +23,11 @@ NAME ?=
 # Run name used by `make reproduce`, so it never overwrites the committed results.
 REPRO ?= repro
 
-setup: $(VENV) user ingest links questions
+setup: check-platform $(VENV) user ingest links questions
+
+# PyTorch 2.15 has no Intel-Mac build: say what to run there instead of letting pip fail
+check-platform:
+	@if [ "$(PLATFORM)" = "Darwin-x86_64" ]; then echo "make setup needs PyTorch, which has no current build for Intel Macs. Run instead: make setup-sql, then make examples or make search-light Q=\"...\" (SETUP.md)."; exit 1; fi
 
 # Load everything without PyTorch or the model: the passage vectors come from the committed
 # snapshot data_quant/chunk_vectors.f32.gz. Enough for the SQL tutorial; `make search` needs `make setup`.

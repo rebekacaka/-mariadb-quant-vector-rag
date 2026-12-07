@@ -22,9 +22,9 @@ into the SQL client; values are always bound parameters.
 ## Requirements and installation
 
 Requirements: Linux or macOS, Docker with Compose (v2, for `up --wait`) and running (on a Mac,
-start Docker Desktop first), Python 3.12 with `venv`, and `make`. If `python3` is an older
-version, `make` stops and says so; point it at 3.12 with, for example,
-`make setup PYTHON=python3.12`.
+start Docker Desktop first), Python 3.12 with `venv`, and `make`. `make` uses `python3.12` if
+there is one, else `python3`, and stops with a message if that is older than 3.12 (override with
+`make setup PYTHON=...`).
 
 Where we ran it, on 2026-12-06:
 - **Linux**: a fresh clone in a new user account on Ubuntu, with no model cache and no database
