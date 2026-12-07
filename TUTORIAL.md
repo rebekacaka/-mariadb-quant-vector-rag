@@ -384,7 +384,34 @@ LIMIT 2;
 | bond prices | 0.020 |
 
 `M` is set when the index is built (larger: better recall, slower inserts); `mhnsw_ef_search` can
-be changed at any time. `DROP TABLE tutorial_toy;` removes it.
+be changed at any time.
+
+Real searches usually filter by something kept in another table. Add one, and keep the vector
+search and the filter in the same statement (step 5):
+
+```sql
+CREATE TABLE tutorial_topic (
+  id   INT PRIMARY KEY,
+  name VARCHAR(20) NOT NULL
+);
+INSERT INTO tutorial_topic VALUES (1, 'rates'), (2, 'markets');
+ALTER TABLE tutorial_toy ADD COLUMN topic_id INT NOT NULL DEFAULT 1;
+UPDATE tutorial_toy SET topic_id = 2 WHERE label IN ('stock options', 'order books');
+
+SELECT t.label, ROUND(VEC_DISTANCE_COSINE(t.embedding, VEC_FromText('[1, 0.2, 0, 0]')), 3) AS distance
+FROM tutorial_toy t JOIN tutorial_topic p ON p.id = t.topic_id
+WHERE p.name = 'markets'
+ORDER BY VEC_DISTANCE_COSINE(t.embedding, VEC_FromText('[1, 0.2, 0, 0]'))
+LIMIT 2;
+```
+
+| label | distance |
+|---|---|
+| stock options | 0.706 |
+| order books | 0.979 |
+
+On four rows the optimizer may well scan instead of using the index; `EXPLAIN` (step 3) shows
+which. `DROP TABLE tutorial_toy, tutorial_topic;` removes both.
 
 ## 14. Three things that fail without an error
 

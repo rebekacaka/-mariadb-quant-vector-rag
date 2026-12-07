@@ -1,4 +1,4 @@
-.PHONY: setup setup-sql db user schema ingest links questions search eval atlas sweep filters builds m-sweep diversity headline-builds join-path traps restart-effect native-cost deletes cascade-distance plan-stats chunk-size scale scale-ef scale-real cascade-repro concurrency concurrency-size mechanisms search-light onnx-check examples charts check-numbers intervals reproduce reproduce-all test test-db clean
+.PHONY: setup setup-sql db user schema ingest links questions search eval atlas sweep filters builds m-sweep diversity headline-builds join-path traps restart-effect native-cost deletes cascade-distance plan-stats chunk-size scale scale-ef scale-real cascade-repro concurrency concurrency-size mechanisms search-light onnx-check examples charts check-numbers intervals reproduce reproduce-all test test-db clean compare-repro
 
 # The Python that creates the virtual environments: `make setup PYTHON=python3.12` when `python3`
 # is an older version (a Mac's default often is).
@@ -224,6 +224,10 @@ reproduce: questions
 	$(PY) -m quantrag.diversity $(REPRO)
 	$(PY) -m quantrag.traps $(REPRO)
 	$(PY) -m quantrag.native_cost $(REPRO)
+
+# Check a rerun's quality figures (recall, hit rates) against the committed results
+compare-repro: $(SQL_VENV)
+	$(SQL_PY) -m scripts.compare_repro $(REPRO)
 
 # Everything `reproduce` runs, plus the thirteen long experiments (scratch builds and server restarts),
 # also into *_$(REPRO) files: your quantrag tables are not changed, but the server is restarted.

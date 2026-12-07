@@ -122,6 +122,12 @@ restarted several times. On our laptop one whole run took 153 minutes (about two
 Each experiment also has its own target; the table of them, with the file each writes, is in
 [FINDINGS.md](FINDINGS.md#reproducing-each-result).
 
+After either, `make compare-repro` ([scripts/compare_repro.py](scripts/compare_repro.py)) checks
+the rerun's recall and hit rates against the range of the committed runs, widened by 0.05; times are
+not compared. Some figures can fall outside without anything being wrong, and in our own full rerun
+some did: those measured on a single index build (every build is a different graph) and some of the
+102,060-row ones.
+
 `make clean` removes the database **and its stored data**.
 
 ## What each experiment target does
