@@ -38,7 +38,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from pymysql.cursors import Cursor
 
-from quantrag.db import connect
+from quantrag.db import connect_or_exit
 from quantrag.embedding import embed, load_model, to_vector_text
 from quantrag.runs import check_run_name, results_path
 from quantrag.search import QUERY_PREFIX
@@ -130,13 +130,13 @@ def summarise(name: str, results: List[Dict[str, Any]]) -> None:
 
 def main() -> None:
     if len(sys.argv) < 2:
-        print("usage: python -m quantrag.evaluate <run_name>")
-        return
+        print("usage: python -m quantrag.evaluate <run_name>", file=sys.stderr)
+        sys.exit(2)
 
     # the run name becomes a file name, so refuse unsafe names before the slow model load
     out_path = results_path(check_run_name(sys.argv[1]))
     model = load_model()
-    conn = connect()
+    conn = connect_or_exit()
     cursor = conn.cursor()
 
     cursor.execute("SELECT question_text, category, correct_article_id, rival_article_id "

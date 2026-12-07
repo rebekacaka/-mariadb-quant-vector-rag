@@ -22,7 +22,7 @@ Usage: .venv/bin/python -m quantrag.load_questions
 
 import csv
 
-from quantrag.db import connect
+from quantrag.db import connect_or_exit
 from quantrag.labels import is_removed
 
 QUESTIONS_FILE = "data_quant/questions.csv"
@@ -30,7 +30,7 @@ QUESTIONS_FILE = "data_quant/questions.csv"
 
 # reads our evaluation questions from questions.csv and loads them into MariaDB
 def main() -> None:
-    conn = connect()
+    conn = connect_or_exit()
     cursor = conn.cursor()
 
     # build a dictionary of title -> article_id so we can look up the foreign keys

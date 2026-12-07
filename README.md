@@ -47,6 +47,11 @@ Three ways in, the lightest first. Requirements are in [Setup](#setup).
   questions got no row at all from the index, while the same delete made directly on the passages,
   updates and re-inserts left it intact. Our schema therefore refuses that cascade.
   ([deletes, updates and other sessions](FINDINGS.md#7-deletes-updates-and-other-sessions))
+- **A long transaction can hide a new row from everyone's index search.** Under REPEATABLE READ,
+  InnoDB's default, a session that searched again after another session's commit left the new row
+  out of every later index search (found in 0 of 100 trials) until `FLUSH TABLES`. Search under
+  READ COMMITTED, or end the transaction between searches.
+  ([deletes, updates and other sessions](FINDINGS.md#7-deletes-updates-and-other-sessions))
 - Adding keyword search to vector search **fixed 5 or 6 questions and broke 3**: no clear gain.
   All 60 question labels were reviewed by a team member who did not write them, and all were kept.
 
@@ -61,7 +66,8 @@ statement to use. `@q` is a question's vector; to try the statements, take a sto
 the [tutorial](TUTORIAL.md) does.
 
 **1. Put the filter in the vector query, and check the plan reads the index.** MariaDB applies
-the `WHERE` while it reads the index in distance order. On our 5,103 passages the top 5 matched an
+the `WHERE` while it reads the index in distance order, and goes on until `LIMIT` rows pass, so a
+filter that rejects most rows makes it read more of the graph, and more as the table grows. On our 5,103 passages the top 5 matched an
 exact scan; on larger tables it depends on the cache and the table's size (rule 3)
 ([findings, section 2](FINDINGS.md#2-filtered-search-in-one-statement)). Taking the N nearest
 first and filtering afterwards can lose most of them.
@@ -314,8 +320,9 @@ workaround, which lost up to 88% of the true top 5 here. We can also join articl
 transaction, so a crash or error mid-load never leaves a half-ingested article behind. A `DELETE`
 or `UPDATE` on `chunks` changes the vector index in the same transaction, and another session's
 search never sees it before the commit, so there is no second system to keep in sync
-([findings, section 7](FINDINGS.md#7-deletes-updates-and-other-sessions) measures both, and the one
-exception: foreign-key cascades).
+([findings, section 7](FINDINGS.md#7-deletes-updates-and-other-sessions) measures both, and the two
+exceptions: foreign-key cascades, and a repeatable-read reader that searches again after another
+session's commit).
 
 ## Where MariaDB is the worse home
 

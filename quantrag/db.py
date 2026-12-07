@@ -34,6 +34,7 @@ Usage: .venv/bin/python -m quantrag.db   (lists the tables: a quick check that t
 """
 
 import os
+import sys
 from typing import Mapping, Tuple
 
 import pymysql
@@ -86,3 +87,14 @@ if __name__ == "__main__":
         for row in cursor.fetchall():
             print(row)
     conn.close()
+
+def connect_or_exit() -> pymysql.connections.Connection:
+    """``connect()`` for command-line entry points: say what to do instead of printing a traceback."""
+    try:
+        return connect()
+    except KeyError as exc:
+        print(f"{exc.args[0]} is not set. Run `make db`, or set it in the shell.", file=sys.stderr)
+        sys.exit(1)
+    except (pymysql.err.OperationalError, FileNotFoundError) as exc:
+        print(f"cannot reach MariaDB ({exc}). Start it with `make db`.", file=sys.stderr)
+        sys.exit(1)

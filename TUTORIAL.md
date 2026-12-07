@@ -386,6 +386,29 @@ LIMIT 2;
 `M` is set when the index is built (larger: better recall, slower inserts); `mhnsw_ef_search` can
 be changed at any time. `DROP TABLE tutorial_toy;` removes it.
 
+## 14. Three things that fail without an error
+
+These have no output to compare; they are the settings and habits to copy with the table.
+The measurements behind them are in [FINDINGS.md](FINDINGS.md#summary).
+
+```sql
+-- 1. The index should fit its cache (default 16 MiB). Needs an administrator.
+SET GLOBAL mhnsw_max_cache_size = 1024 * 1024 * 1024;   -- lost at restart: put it in the server config
+
+-- 2. Delete vector rows directly, never through ON DELETE CASCADE.
+SET @article_id = NULL;                                 -- NULL deletes nothing
+START TRANSACTION;
+DELETE FROM chunks WHERE article_id = @article_id;
+DELETE FROM articles WHERE article_id = @article_id;
+COMMIT;
+
+-- 3. In a session that searches while others write.
+SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
+```
+
+We built this project's index with `M=6`; for a new table we would start with `M=16`
+([DESIGN.md](DESIGN.md) shows the comparison).
+
 ## Further reading
 
 MariaDB's own documentation of what these steps use:
